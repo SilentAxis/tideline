@@ -330,3 +330,14 @@ export function setDisabled(adminId: number, userId: number, disabled: boolean):
 	getDb().prepare('UPDATE users SET disabled = ?, updated_at = ? WHERE id = ?').run(disabled ? 1 : 0, now(), userId);
 	if (disabled) getDb().prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
 }
+
+/** Ciphertext for every saved day in [from, to], oldest first. */
+export function listDays(userId: number, from: string, to: string): { day: string; blob: Uint8Array; version: number }[] {
+	return (
+		getDb().prepare('SELECT day, blob, version FROM days WHERE user_id = ? AND day >= ? AND day <= ? ORDER BY day').all(userId, from, to) as {
+			day: string;
+			blob: Uint8Array;
+			version: number;
+		}[]
+	).map((r) => ({ day: r.day, blob: bytes(r.blob), version: Number(r.version) }));
+}
