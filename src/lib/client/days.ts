@@ -22,3 +22,9 @@ export async function saveDay(key: CryptoKey, userId: number, day: string, doc: 
 	const res = await api<{ version: number }>(`/api/days/${day}`, 'PUT', { blob, version });
 	return res.version;
 }
+
+/** Load and decrypt every saved day in a date range. */
+export async function loadRange(key: CryptoKey, userId: number, from: string, to: string): Promise<{ day: string; doc: DayDoc }[]> {
+	const res = await api<{ days: { day: string; blob: string }[] }>(`/api/days?from=${from}&to=${to}`);
+	return Promise.all(res.days.map(async (d) => ({ day: d.day, doc: await decryptJson<DayDoc>(key, d.blob, dayAad(userId, d.day)) })));
+}

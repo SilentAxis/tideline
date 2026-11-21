@@ -7,7 +7,9 @@
 	import { requireUnlocked } from '$lib/client/session';
 	import { vault } from '$lib/client/vault.svelte';
 	import AppHeader from '$lib/components/AppHeader.svelte';
-	import { addDays, bandsFor, countEntries, emptyDay, formatHour, isValidDay, localDay, longDate, type DayDoc } from '$lib/day';
+	import SlotEditor from '$lib/components/SlotEditor.svelte';
+	import { CORE_IDS, coreName, coreOf } from '$lib/wheel';
+	import { addDays, bandsFor, countEntries, emptyDay, formatHour, hasContent, isValidDay, localDay, longDate, weekStart, type DayDoc, type SlotEntry } from '$lib/day';
 
 	const date = $derived(page.params.date ?? '');
 	const today = localDay();
@@ -24,6 +26,9 @@
 	let saveError = $state('');
 	let savedAt = $state('');
 	let expanded = $state<Record<number, boolean>>({});
+	/** The hour being worked on. Until one is picked, it's the current hour (today only). */
+	let activeHour = $state<number | null>(null);
+	const focusHour = $derived(activeHour ?? (isToday ? nowHour : null));
 	const dirty = new Set<string>();
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let saving: Promise<void> | null = null;
@@ -36,6 +41,14 @@
 		return bandsFor(start, end);
 	});
 	const entries = $derived(countEntries(doc));
+	const mood = $derived.by(() => {
+		const counts = Object.fromEntries(CORE_IDS.map((c) => [c, 0])) as Record<string, number>;
+		for (const s of Object.values(doc.slots)) for (const f of s.feelings ?? []) {
+			const c = coreOf(f);
+			if (c) counts[c]++;
+		}
+		return CORE_IDS.filter((c) => counts[c]).map((c) => ({ id: c, n: counts[c] }));
+	});
 
 	$effect(() => {
 		const d = date;
@@ -52,6 +65,7 @@
 		status = '';
 		dirty.clear();
 		expanded = {};
+		activeHour = null;
 		if (!isValidDay(d)) {
 			loadError = 'That isn’t a real date.';
 			loading = false;
@@ -63,7 +77,14 @@
 			doc = r.doc;
 			version = r.version;
 			loadedFor = d;
-			if (d === today) {
+			const anchor = /^#h(\d{1,2})$/.exec(location.hash);
+			if (anchor) {
+				const h = Number(anchor[1]);
+				expanded = { [h]: true };
+				activeHour = h;
+				await tick();
+				document.getElementById(`slot-${h}`)?.scrollIntoView({ block: 'center' });
+			} else if (d === today) {
 				await tick();
 				document.getElementById(`slot-${nowHour}`)?.focus({ preventScroll: false });
 			}
@@ -77,9 +98,11 @@
 		}
 	}
 
-	function edit(h: number, text: string) {
+	function edit(h: number, patch: Partial<SlotEntry>) {
 		const k = String(h);
-		doc.slots[k] = { ...(doc.slots[k] ?? { text: '' }), text, updatedAt: new Date().toISOString() };
+		const next: SlotEntry = { ...(doc.slots[k] ?? { text: '' }), ...patch, updatedAt: new Date().toISOString() };
+		for (const f of ['tone', 'intensity', 'feelings', 'body'] as const) if (next[f] === undefined) delete next[f];
+		doc.slots[k] = next;
 		dirty.add(k);
 		status = 'pending';
 		if (timer) clearTimeout(timer);
@@ -101,7 +124,7 @@
 
 	function cleaned(d: DayDoc): DayDoc {
 		const out: DayDoc = { v: 1, slots: {} };
-		for (const [k, s] of Object.entries(d.slots)) if (s.text.trim() || s.feelings?.length || s.body?.trim()) out.slots[k] = s;
+		for (const [k, s] of Object.entries(d.slots)) if (hasContent(s)) out.slots[k] = s;
 		return out;
 	}
 
@@ -135,12 +158,6 @@
 			status = 'error';
 			saveError = (e as Error).message;
 		}
-	}
-
-	async function openSlot(h: number) {
-		expanded[h] = true;
-		await tick();
-		document.getElementById(`slot-${h}`)?.focus();
 	}
 
 	function beforeUnload(e: BeforeUnloadEvent) {
@@ -179,6 +196,7 @@
 			<h1>{isValidDay(date) ? longDate(date) : 'Unknown date'}</h1>
 			<span class="muted small">
 				{entries} {entries === 1 ? 'entry' : 'entries'}
+				· <a href="/week/{weekStart(date)}">Week</a>
 				{#if !isToday} · <a href="/day/{today}">Back to today</a>{/if}
 			</span>
 		</div>
@@ -188,6 +206,12 @@
 			<span class="navbtn off" aria-hidden="true">›</span>
 		{/if}
 	</div>
+
+	{#if mood.length}
+		<div class="mood" role="img" aria-label="Today’s feelings: {mood.map((m) => `${coreName(m.id)} ${m.n}`).join(', ')}">
+			{#each mood as m (m.id)}<span style:flex={m.n} style:background="var(--{m.id})" title="{coreName(m.id)} ×{m.n}"></span>{/each}
+		</div>
+	{/if}
 
 	<div class="status" class:err={status === 'error'} role="status" aria-live="polite">
 		{statusText}
@@ -207,26 +231,18 @@
 					<span>{formatHour(band.hours[0], vault.settings.clock)} – {formatHour(band.hours[band.hours.length - 1], vault.settings.clock)}</span>
 				</div>
 				{#each band.hours as h (h)}
-					{@const entry = doc.slots[String(h)]}
-					{@const current = isToday && h === nowHour}
-					{@const open = !isFuture && (expanded[h] || !!entry?.text || current)}
-					<div class="slot" class:now={current}>
-						<label class="t" for="slot-{h}">{formatHour(h, vault.settings.clock)}</label>
-						{#if open}
-							<textarea
-								id="slot-{h}"
-								rows="2"
-								value={entry?.text ?? ''}
-								placeholder={current ? 'What’s happening, and how does it feel?' : ''}
-								oninput={(e) => edit(h, e.currentTarget.value)}
-								onblur={() => flush()}
-							></textarea>
-						{:else if isFuture}
-							<span class="muted small">Later</span>
-						{:else}
-							<button class="write" onclick={() => openSlot(h)}>+ Write</button>
-						{/if}
-					</div>
+					<SlotEditor
+						hour={h}
+						label={formatHour(h, vault.settings.clock)}
+						entry={doc.slots[String(h)]}
+						current={isToday && h === nowHour}
+						highlighted={!isFuture && h === focusHour}
+						future={isFuture}
+						onactivate={() => (activeHour = h)}
+						forceOpen={!!expanded[h]}
+						onchange={(patch) => edit(h, patch)}
+						onflush={() => void flush()}
+					/>
 				{/each}
 			</section>
 		{/each}
@@ -294,54 +310,11 @@
 		color: var(--muted);
 		font-variant-numeric: tabular-nums;
 	}
-	.slot {
-		display: grid;
-		grid-template-columns: 60px minmax(0, 1fr);
-		gap: 12px;
-		align-items: start;
-		padding: 8px 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.slot.now {
-		background: var(--surface);
-		border: 1px solid var(--accent);
-		border-radius: var(--r);
-		padding: 10px;
-		margin: 6px 0;
-	}
-	.t {
-		font-size: 0.8rem;
-		font-weight: 650;
-		color: var(--muted);
-		padding-top: 6px;
-		font-variant-numeric: tabular-nums;
-	}
-	.slot.now .t {
-		color: var(--accent);
-	}
-	textarea {
-		width: 100%;
-		min-height: 3.2em;
-		font-family: var(--f-write);
-		font-size: 1.02rem;
-		line-height: 1.5;
-		background: var(--surface-2);
-		border: 1px solid var(--line);
-		border-radius: 9px;
-		padding: 8px 10px;
-		resize: vertical;
-		field-sizing: content;
-	}
-	.write {
-		justify-self: start;
-		background: none;
-		border: none;
-		color: var(--muted);
-		font-size: 0.85rem;
-		padding: 6px 0;
-		cursor: pointer;
-	}
-	.write:hover {
-		color: var(--accent);
+	.mood {
+		display: flex;
+		height: 8px;
+		border-radius: 4px;
+		overflow: hidden;
+		gap: 2px;
 	}
 </style>

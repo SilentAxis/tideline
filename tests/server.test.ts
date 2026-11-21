@@ -112,6 +112,15 @@ describe('day pages', () => {
 		expect(accounts.getDay(adminId, '2026-11-21')?.version).toBe(2);
 		expect(accounts.getDay(adminId, '2026-11-22')).toBeNull();
 	});
+
+	it('list a date range for one person only', () => {
+		const blob = new Uint8Array(40).fill(1);
+		accounts.putDay(adminId, '2026-11-15', blob, 0);
+		accounts.putDay(adminId, '2026-11-30', blob, 0);
+		const jordan = accounts.listUsers().find((u) => u.username === 'jordan')!;
+		accounts.putDay(jordan.id, '2026-11-20', blob, 0);
+		expect(accounts.listDays(adminId, '2026-11-15', '2026-11-28').map((d) => d.day)).toEqual(['2026-11-15', '2026-11-21']);
+	});
 });
 
 describe('recovery', () => {

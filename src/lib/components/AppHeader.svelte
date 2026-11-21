@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { vault } from '$lib/client/vault.svelte';
-	import { localDay } from '$lib/day';
+	import { localDay, weekStart } from '$lib/day';
 	import Brand from './Brand.svelte';
 
 	const path = $derived(page.url.pathname);
@@ -12,6 +12,8 @@
 	<a class="home" href="/day/{localDay()}" aria-label="Today's page"><Brand /></a>
 	<nav aria-label="Main">
 		<a href="/day/{localDay()}" aria-current={path.startsWith('/day') ? 'page' : undefined}>Today</a>
+		<a href="/week/{weekStart(localDay())}" aria-current={path.startsWith('/week') ? 'page' : undefined}>Week</a>
+		<a href="/trends" aria-current={path === '/trends' ? 'page' : undefined}>Trends</a>
 		<a href="/settings" aria-current={path === '/settings' ? 'page' : undefined}>Settings</a>
 		{#if vault.user?.role === 'admin'}
 			<a href="/admin" aria-current={path === '/admin' ? 'page' : undefined}>Admin</a>

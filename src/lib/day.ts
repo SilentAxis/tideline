@@ -4,14 +4,29 @@
 export type Clock = '12' | '24';
 export type Tone = 'pleasant' | 'neutral' | 'unpleasant';
 
-/** One hour's entry. Feelings, tone, intensity and body arrive with Phase 2; the shape is ready now. */
+/** A feeling picked on the wheel. `path` runs from the core feeling outwards, e.g. ["Fear", "Anxious", "Nervous"]. */
+export interface Feeling {
+	word: string;
+	path: string[];
+}
+
+/** One hour's entry: the same fields as a mindful emotions journal row. */
 export interface SlotEntry {
+	/** Describe your experience. */
 	text: string;
+	/** Was this pleasant, unpleasant or neutral? */
 	tone?: Tone;
-	feelings?: string[];
+	/** Emotions, from the wheel. */
+	feelings?: Feeling[];
+	/** Intensity of the emotions, 0 to 100 (%). */
 	intensity?: number;
+	/** Body sensations. */
 	body?: string;
 	updatedAt?: string;
+}
+
+export function hasContent(s: SlotEntry | undefined): boolean {
+	return !!s && (!!s.text.trim() || !!s.feelings?.length || !!s.body?.trim() || !!s.tone || s.intensity !== undefined);
 }
 
 /** Everything one person wrote on one day. Encrypted as a single blob. */
@@ -93,5 +108,23 @@ export function longDate(day: string): string {
 }
 
 export function countEntries(doc: DayDoc): number {
-	return Object.values(doc.slots).filter((s) => s.text.trim().length > 0).length;
+	return Object.values(doc.slots).filter(hasContent).length;
+}
+
+/** The Sunday that starts the week containing `day` (weeks run Sunday to Saturday, like a paper sheet). */
+export function weekStart(day: string): string {
+	const d = new Date(`${day}T12:00:00Z`);
+	return addDays(day, -d.getUTCDay());
+}
+
+export function bandOf(hour: number): string {
+	return BANDS.find((b) => hour >= b.from && hour <= b.to)!.name;
+}
+
+export function shortDate(day: string): string {
+	return new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+export function weekday(day: string): string {
+	return new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
 }
