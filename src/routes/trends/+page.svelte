@@ -19,6 +19,7 @@
 	let all = $state<DayData[]>([]);
 	let loading = $state(true);
 	let error = $state('');
+	let lockedCount = $state(0);
 
 	const thisWeek = weekStart(localDay());
 	const first = $derived(addDays(thisWeek, -7 * (weeks - 1)));
@@ -47,7 +48,9 @@
 		if (!requireUnlocked('/trends')) return;
 		try {
 			// Load the longest range once; shorter ranges are a slice of it.
-			all = await loadRange(vault.key!, vault.user!.id, addDays(thisWeek, -7 * 25), addDays(thisWeek, 6));
+			const r = await loadRange((g) => vault.keyFor(g), vault.user!.id, addDays(thisWeek, -7 * 25), addDays(thisWeek, 6));
+			all = r.days;
+			lockedCount = r.locked;
 		} catch (e) {
 			error = (e as Error).name === 'OperationError' ? 'A page couldn’t be decrypted with your key.' : (e as Error).message;
 		} finally {
@@ -68,6 +71,9 @@
 		</div>
 	</div>
 
+	{#if lockedCount}
+		<div class="warning small">{lockedCount} older {lockedCount === 1 ? 'page is' : 'pages are'} locked and left out. <a href="/settings#older-pages">Unlock older pages</a></div>
+	{/if}
 	{#if loading}
 		<p class="muted">Decrypting your pages…</p>
 	{:else if error}

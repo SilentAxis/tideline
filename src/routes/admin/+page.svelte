@@ -27,6 +27,31 @@
 	let newInvite = $state<{ url: string; expiresAt: string } | null>(null);
 	let copyMsg = $state('');
 	let error = $state('');
+	let resetFor = $state<Member | null>(null);
+	let resetLink = $state<{ name: string; url: string; expiresAt: string } | null>(null);
+	let resetCopy = $state('');
+
+	async function doReset() {
+		if (!resetFor) return;
+		error = resetCopy = '';
+		try {
+			const r = await api<{ url: string; expiresAt: string }>(`/api/admin/users/${resetFor.id}/reset`, 'POST', {});
+			resetLink = { name: resetFor.displayName, ...r };
+			resetFor = null;
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
+
+	async function copyReset() {
+		if (!resetLink) return;
+		try {
+			await navigator.clipboard.writeText(resetLink.url);
+			resetCopy = 'Copied.';
+		} catch {
+			resetCopy = 'Select the link and copy it.';
+		}
+	}
 
 	const when = (iso: string) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -123,12 +148,40 @@
 						<br /><span class="muted small">Joined {when(m.createdAt)}</span>
 					</span>
 					{#if m.id !== vault.user?.id}
-						<button class="btn small" onclick={() => toggle(m)}>{m.disabled ? 'Enable' : 'Disable'}</button>
+						<span class="row">
+							{#if !m.disabled}<button class="btn small" onclick={() => ((resetFor = m), (resetLink = null))}>Reset password</button>{/if}
+							<button class="btn small" onclick={() => toggle(m)}>{m.disabled ? 'Enable' : 'Disable'}</button>
+						</span>
 					{/if}
 				</li>
 			{/each}
 		</ul>
-		<p class="muted small">Disabling signs the person out everywhere and keeps their journal untouched. Password resets arrive in a later release.</p>
+		<p class="muted small">Disabling signs the person out everywhere and keeps their journal untouched.</p>
+
+		{#if resetFor}
+			<div class="warning reset" role="alertdialog" aria-labelledby="reset-h">
+				<b id="reset-h">Reset {resetFor.displayName}’s password?</b>
+				<p>Only do this if {resetFor.displayName} has lost their password, every passkey and their recovery code. If they still have their recovery code, they can reset it themselves from “Forgot your password?”.</p>
+				<p>
+					{resetFor.displayName} gets a one-time link to choose a new password. <b>Pages written before the reset stay locked</b>, and you can’t unlock them.
+					They come back only if {resetFor.displayName} finds their old recovery code. Their passkeys and authenticator app are removed too.
+				</p>
+				<div class="row">
+					<button class="btn small primary" onclick={doReset}>Create reset link</button>
+					<button class="btn small" onclick={() => (resetFor = null)}>Cancel</button>
+				</div>
+			</div>
+		{/if}
+		{#if resetLink}
+			<div class="notice reset">
+				<p>Give this link to <b>{resetLink.name}</b> in person or by message. It works once and expires {when(resetLink.expiresAt)}.</p>
+				<div class="code small">{resetLink.url}</div>
+				<div class="row">
+					<button class="btn small" onclick={copyReset}>Copy link</button>
+					{#if resetCopy}<span class="muted small">{resetCopy}</span>{/if}
+				</div>
+			</div>
+		{/if}
 	</section>
 </main>
 
@@ -160,6 +213,10 @@
 		border-radius: 999px;
 		background: var(--accent-soft);
 		margin-left: 6px;
+	}
+	.reset {
+		display: grid;
+		gap: 8px;
 	}
 	.pill.off {
 		background: var(--warn-soft);

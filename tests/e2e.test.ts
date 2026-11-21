@@ -61,7 +61,7 @@ describe.skipIf(!BASE)('running server', () => {
 		expect(raw.blob).not.toContain('Nervous');
 
 		const again = await unlockWithPassword(m, password);
-		const day = await loadDay(again, m.user.id, '2026-11-21');
+		const day = await loadDay(() => again, m.user.id, '2026-11-21');
 		expect(day.doc.slots['14'].text).toBe('Nervous before the talk');
 
 		await expect(saveDay(key, m.user.id, '2026-11-21', { v: 1, slots: {} }, 0)).rejects.toThrow(/another device/);

@@ -4,7 +4,8 @@
 export class ApiError extends Error {
 	constructor(
 		public status: number,
-		message: string
+		message: string,
+		public code?: string
 	) {
 		super(message);
 	}
@@ -29,6 +30,11 @@ export async function api<T = Record<string, unknown>>(path: string, method = 'G
 	} catch {
 		/* empty or non-JSON body */
 	}
-	if (!res.ok) throw new ApiError(res.status, typeof data.message === 'string' ? data.message : `Request failed (${res.status}).`);
+	if (!res.ok)
+		throw new ApiError(
+			res.status,
+			typeof data.message === 'string' ? data.message : `Request failed (${res.status}).`,
+			typeof data.code === 'string' ? data.code : undefined
+		);
 	return data as T;
 }

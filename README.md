@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Tideline
 
-A private, self-hosted feelings journal for families. Every day opens as a new page broken into hours. Each hour holds free writing. The feelings wheel, check-in prompts and trends arrive in later releases.
+A private, self-hosted feelings journal for families. Every day opens as a new page broken into hours. Each hour has the fields of a mindful emotions journal: what happened, pleasant/neutral/unpleasant, feelings from a wheel, intensity and body sensations.
 
 **Only the person who writes an entry can read it.** Entries are encrypted in the browser before they're saved. The server, and whoever runs it, stores only scrambled bytes. The family admin can invite and manage accounts but can never read a journal.
 
-> **Status: 0.1, early development.** Phase 1 is done: accounts, invites, the encryption core, recovery codes and the hourly day page. Passkeys, authenticator codes, the feelings wheel, reminders and trends are next. See [the roadmap](#roadmap). Don't rely on it for anything you can't afford to lose yet.
+> **Status: 0.3, early development.** Phases 1 to 3 are done: encryption, accounts, the hourly day page, the feelings wheel, week view, trends, passkeys, authenticator codes and admin resets. Reminders, stat sharing and encrypted backups are next. See [the roadmap](#roadmap). Don't rely on it for anything you can't afford to lose yet.
 
 ## How the privacy works
 
@@ -47,9 +47,9 @@ Node 22.13 or newer is required (Tideline uses Node's built-in SQLite).
 | Phase | What | Status |
 |---|---|---|
 | 1 | Accounts, invites, encryption, recovery codes, hourly day page, settings | Done |
-| 2 | Feelings wheel, pleasant/neutral/unpleasant, intensity, body sensations, week view, Emotions journal, my trends | Next |
-| 3 | Passkeys that unlock the journal, authenticator codes, admin password reset | |
-| 4 | Opt-in stat sharing with chosen people, email and iMessage (BlueBubbles) reminders, encrypted backups | |
+| 2 | Feelings wheel, pleasant/neutral/unpleasant, intensity, body sensations, week view, Emotions journal, my trends | Done |
+| 3 | Passkeys that unlock the journal, authenticator codes, admin password reset | Done |
+| 4 | Opt-in stat sharing with chosen people, email and iMessage (BlueBubbles) reminders, encrypted backups | Next |
 | After 1.0 | More reminder connectors: Telegram, phone notifications, Signal, Discord, WhatsApp, Apprise | |
 
 ## Contributing

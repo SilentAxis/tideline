@@ -27,7 +27,31 @@ journal key (random AES-256)
   and as AES-256-GCM(recovery wrap key, journal key)
 
 each day page = AES-256-GCM(journal key, JSON, AAD = "tideline:day:v1:<user id>:<date>")
+
+passkey (WebAuthn, user verification required)
+  PRF(salt = SHA-256("tideline-prf-salt-v1")) ── HKDF("tideline-passkey-wrap-v1") ──> passkey wrap key (never leaves the device)
+  stored on the server: the passkey's public key, and AES-256-GCM(passkey wrap key, journal key)
 ```
+
+### Passkeys
+
+- A passkey signs in with a signature the server checks against the stored public key (SimpleWebAuthn). User verification (fingerprint, face or device PIN) is required, so a passkey counts as two factors.
+- Where the browser and authenticator support the WebAuthn **PRF** extension, the passkey also produces a secret that never leaves the device. Tideline wraps the journal key with it, so the passkey can **unlock** the journal without a password.
+- The browser code that talks to the passkey is Tideline's own (`src/lib/client/webauthn.ts`), so the PRF output is never put into a request. `tests/webauthn-client.test.ts` checks this.
+- Without PRF support, a passkey only signs in; unlocking then needs the password.
+- Adding a passkey needs the password, so a stolen session cookie can't add one.
+
+### Authenticator codes
+
+- TOTP (RFC 6238, SHA-1, 6 digits, 30 s), checked on password sign-in when turned on. Each code works once.
+- The TOTP secret has to be readable by the server to check codes, so it's stored in the database as is. A stolen database therefore removes this second factor, but still doesn't reveal any journal content.
+
+### Admin password reset and key generations
+
+- The admin can create a one-time reset link (24 hours). Following it creates a **new** journal key, password and recovery code. The key generation number goes up by one.
+- Pages saved before the reset stay encrypted with the old key, and the admin never sees that key. The old key's recovery-code copy is kept. If the person later finds their old recovery code, Tideline unlocks the old key and stores it wrapped by the current key, so old pages open again.
+- A reset removes passkeys, the authenticator app and every sign-in, since they belonged to the old key.
+- An admin who's also a bad actor could reset someone's password to sign in as them. They would get an empty journal. Older pages stay unreadable. The person notices, because their password stops working.
 
 - All encryption uses the browser's built-in WebCrypto. Argon2id comes from the audited `hash-wasm` WebAssembly module. Tideline has no cryptography of its own.
 - Every encryption uses a fresh random 96-bit nonce.
@@ -54,7 +78,8 @@ It never knows which **hours** have entries, what was written, which feelings we
 | A stolen session cookie | Lets the thief see dates and settings, not content. Unlocking still needs the password. The cookie is `HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS. |
 | Cross-site requests | API writes must come from the same origin. Strict Content-Security-Policy, no third-party scripts, fonts or images. |
 | A lost or forgotten password | The recovery code unlocks the journal and sets a new password. The used code is retired and replaced. |
-| A lost password **and** recovery code | The journal can't be decrypted by anyone. An admin reset (Phase 3) restores the account, not old pages. This is deliberate. |
+| A lost password **and** recovery code | The journal can't be decrypted by anyone. An admin reset restores the account with a new key, not old pages. This is deliberate. |
+| A stolen password | Sign-in also needs an authenticator code, if one is set up. A passkey sign-in needs the device and its fingerprint, face or PIN. |
 
 ## Known limits
 
@@ -68,4 +93,6 @@ It never knows which **hours** have entries, what was written, which feelings we
 
 - `tests/no-plaintext.test.ts` captures every request body the client produces and asserts that the password, recovery code and journal text never appear.
 - `tests/crypto.test.ts` checks wrong passwords fail, pages can't be moved between people or dates, and nonces are fresh.
-- `tests/server.test.ts` checks setup, sign-in, invites, version conflicts, recovery and account disabling.
+- `tests/server.test.ts` checks setup, sign-in, invites, version conflicts, recovery, account disabling, authenticator codes, and admin resets with locked and later unlocked older pages.
+- `tests/totp.test.ts` checks codes against the RFC 6238 test vectors and refuses reused codes.
+- `tests/webauthn-client.test.ts` checks the passkey PRF output never goes into a request.

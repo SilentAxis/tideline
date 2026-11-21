@@ -11,8 +11,8 @@ import type { SessionUser } from './sessions';
 
 export { json };
 
-export function fail(status: number, message: string): never {
-	error(status, { message });
+export function fail(status: number, message: string, code?: string): never {
+	error(status, code ? { message, code } : { message });
 }
 
 export async function body(request: Request): Promise<Record<string, unknown>> {

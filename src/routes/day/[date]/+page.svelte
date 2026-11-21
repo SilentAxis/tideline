@@ -3,7 +3,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { ApiError } from '$lib/client/api';
-	import { loadDay, saveDay } from '$lib/client/days';
+	import { LockedPage, loadDay, saveDay } from '$lib/client/days';
 	import { requireUnlocked } from '$lib/client/session';
 	import { vault } from '$lib/client/vault.svelte';
 	import AppHeader from '$lib/components/AppHeader.svelte';
@@ -22,6 +22,7 @@
 	let loadedFor = '';
 	let loading = $state(true);
 	let loadError = $state('');
+	let locked = $state(false);
 	let status = $state<'' | 'pending' | 'saving' | 'saved' | 'error'>('');
 	let saveError = $state('');
 	let savedAt = $state('');
@@ -62,6 +63,7 @@
 		await flush();
 		loading = true;
 		loadError = '';
+		locked = false;
 		status = '';
 		dirty.clear();
 		expanded = {};
@@ -72,7 +74,7 @@
 			return;
 		}
 		try {
-			const r = await loadDay(vault.key!, vault.user!.id, d);
+			const r = await loadDay((g) => vault.keyFor(g), vault.user!.id, d);
 			if (d !== date) return;
 			doc = r.doc;
 			version = r.version;
@@ -89,6 +91,7 @@
 				document.getElementById(`slot-${nowHour}`)?.focus({ preventScroll: false });
 			}
 		} catch (e) {
+			locked = e instanceof LockedPage;
 			loadError =
 				(e as Error).name === 'OperationError'
 					? 'This page couldn’t be decrypted with your key.'
@@ -146,7 +149,7 @@
 			sent.forEach((k) => dirty.add(k));
 			if (e instanceof ApiError && e.status === 409 && retry) {
 				// Saved on another device meanwhile: keep their hours, put ours on top, save again.
-				const latest = await loadDay(key, user.id, day);
+				const latest = await loadDay((g) => vault.keyFor(g), user.id, day);
 				for (const k of dirty) {
 					if (snapshot.slots[k]) latest.doc.slots[k] = snapshot.slots[k];
 					else delete latest.doc.slots[k];
@@ -220,6 +223,11 @@
 
 	{#if loading}
 		<p class="muted">Decrypting your page…</p>
+	{:else if locked}
+		<div class="warning">
+			<p>{loadError}</p>
+			<p><a href="/settings#older-pages">Unlock older pages with your old recovery code</a></p>
+		</div>
 	{:else if loadError}
 		<p class="error">{loadError}</p>
 	{:else}

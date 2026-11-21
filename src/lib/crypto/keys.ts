@@ -231,3 +231,15 @@ export async function decryptJson<T>(key: CryptoKey, b64: string, aad: Uint8Arra
 	const pt = await open(key, fromB64(b64), aad);
 	return JSON.parse(new TextDecoder().decode(pt)) as T;
 }
+
+// ---------- Passkeys (WebAuthn PRF) ----------
+
+/** The same PRF input for every passkey. Each passkey still gives its own secret output. */
+export async function prfSalt(): Promise<Uint8Array> {
+	return new Uint8Array(await subtle().digest('SHA-256', buf(utf8('tideline-prf-salt-v1'))));
+}
+
+/** Turns a passkey's PRF output into the key that wraps the journal key for that passkey. */
+export async function derivePasskeyWrapKey(prfOutput: Uint8Array): Promise<CryptoKey> {
+	return aesKey(await hkdf(prfOutput, 'tideline-passkey-wrap-v1'));
+}

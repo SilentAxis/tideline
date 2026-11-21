@@ -29,6 +29,7 @@
 	let docs = $state<Record<string, DayDoc>>({});
 	let loading = $state(true);
 	let error = $state('');
+	let lockedCount = $state(0);
 	let view = $state<'sheet' | 'journal'>('sheet');
 	let filter = $state<'all' | Tone>('all');
 
@@ -59,8 +60,9 @@
 		loading = true;
 		error = '';
 		try {
-			const list = await loadRange(vault.key!, vault.user!.id, s, addDays(s, 6));
-			docs = Object.fromEntries(list.map((d) => [d.day, d.doc]));
+			const r = await loadRange((g) => vault.keyFor(g), vault.user!.id, s, addDays(s, 6));
+			docs = Object.fromEntries(r.days.map((d) => [d.day, d.doc]));
+			lockedCount = r.locked;
 		} catch (e) {
 			error = (e as Error).name === 'OperationError' ? 'A page couldn’t be decrypted with your key.' : (e as Error).message;
 		} finally {
@@ -124,6 +126,9 @@
 		<button aria-pressed={view === 'journal'} onclick={() => (view = 'journal')}>Emotions journal</button>
 	</div>
 
+	{#if lockedCount}
+		<div class="warning small">{lockedCount} {lockedCount === 1 ? 'page' : 'pages'} from before your password reset {lockedCount === 1 ? 'is' : 'are'} locked. <a href="/settings#older-pages">Unlock older pages</a></div>
+	{/if}
 	{#if loading}
 		<p class="muted">Decrypting your week…</p>
 	{:else if error}

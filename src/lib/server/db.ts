@@ -60,6 +60,48 @@ const MIGRATIONS: string[] = [
 		key TEXT PRIMARY KEY,
 		value BLOB NOT NULL
 	);
+	`,
+	// 2: passkeys, authenticator codes, admin resets with key generations
+	`
+	ALTER TABLE users ADD COLUMN key_gen INTEGER NOT NULL DEFAULT 1;
+	ALTER TABLE users ADD COLUMN webauthn_id BLOB;
+	ALTER TABLE users ADD COLUMN totp_secret BLOB;
+	ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE days ADD COLUMN key_gen INTEGER NOT NULL DEFAULT 1;
+	CREATE TABLE passkeys (
+		id TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		public_key BLOB NOT NULL,
+		counter INTEGER NOT NULL DEFAULT 0,
+		transports TEXT NOT NULL DEFAULT '[]',
+		name TEXT NOT NULL,
+		wrapped_key BLOB,
+		key_gen INTEGER NOT NULL,
+		created_at TEXT NOT NULL,
+		last_used TEXT
+	);
+	CREATE INDEX passkeys_user ON passkeys(user_id);
+	-- Journal keys from before an admin reset. Each can be unlocked again with its recovery code,
+	-- after which it's stored wrapped by a newer journal key (wrapped_by_gen).
+	CREATE TABLE old_keys (
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		gen INTEGER NOT NULL,
+		recovery_hash BLOB NOT NULL,
+		recovery_salt BLOB NOT NULL,
+		wrapped_key_recovery BLOB NOT NULL,
+		wrapped_key BLOB,
+		wrapped_by_gen INTEGER,
+		created_at TEXT NOT NULL,
+		PRIMARY KEY (user_id, gen)
+	);
+	CREATE TABLE resets (
+		token_hash BLOB PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at TEXT NOT NULL,
+		expires_at TEXT NOT NULL,
+		used_at TEXT
+	);
 	`
 ];
 

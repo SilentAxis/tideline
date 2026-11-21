@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { goto } from '$app/navigation';
 import { localDay } from '$lib/day';
+import { fromB64 } from '$lib/crypto/encoding';
+import { unwrapJournalKey } from '$lib/crypto/keys';
+import { api } from './api';
 import { me } from './auth';
 import { vault } from './vault.svelte';
 
@@ -8,8 +11,30 @@ import { vault } from './vault.svelte';
 export async function openVault(key: CryptoKey, next?: string | null): Promise<void> {
 	const m = await me();
 	if (!m) throw new Error('Your sign-in expired. Please sign in again.');
-	vault.open(m.user, key, m.settings, () => goto('/login?locked=1'));
+	vault.open(m.user, key, m.keyGen, m.settings, () => goto('/login?locked=1'));
+	await loadOlderKeys();
 	await goto(safeNext(next) || `/day/${localDay()}`);
+}
+
+/** Unwrap the chain of older journal keys that were unlocked again after admin resets. */
+export async function loadOlderKeys(): Promise<void> {
+	const res = await api<{ keys: { gen: number; wrappedKey: string; wrappedByGen: number }[] }>('/api/keyring');
+	let progress = true;
+	const todo = [...res.keys];
+	while (progress && todo.length) {
+		progress = false;
+		for (const k of [...todo]) {
+			const by = vault.keyFor(k.wrappedByGen);
+			if (!by) continue;
+			try {
+				vault.oldKeys.set(k.gen, await unwrapJournalKey(fromB64(k.wrappedKey), by));
+			} catch {
+				/* a damaged entry just stays locked */
+			}
+			todo.splice(todo.indexOf(k), 1);
+			progress = true;
+		}
+	}
 }
 
 /** Only allow same-site paths as a "next" destination. */
