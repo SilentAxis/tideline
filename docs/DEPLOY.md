@@ -56,6 +56,38 @@ journal.example.com {
 
 Reminder links (coming in Phase 4) then only open when someone is at home or on the VPN.
 
+### Behind an existing Traefik
+
+If Traefik already runs on the server, skip Caddy and use `docker-compose.traefik.yml`. It removes the host port and adds Traefik labels. In `.env`:
+
+```
+ORIGIN=https://journal.example.com
+TRUST_PROXY=1
+COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+TIDELINE_HOST=journal.example.com
+TRAEFIK_NETWORK=proxy            # the network Traefik reaches containers on
+TRAEFIK_CERTRESOLVER=letsencrypt # your resolver; a DNS-challenge resolver works for private installs
+```
+
+Then `docker compose up -d --build`.
+
+Anything specific to your install goes in `compose.local.yml` (ignored by git), added to the end of `COMPOSE_FILE`. For example, an IP allowlist and a second name that forwards to the main one:
+
+```yaml
+services:
+  tideline:
+    labels:
+      traefik.http.routers.tideline.middlewares: internal-allowlist@file
+      traefik.http.routers.tideline-alias.rule: Host(`diary.example.com`)
+      traefik.http.routers.tideline-alias.entrypoints: websecure
+      traefik.http.routers.tideline-alias.tls.certresolver: letsencrypt
+      traefik.http.routers.tideline-alias.middlewares: internal-allowlist@file,tideline-alias
+      traefik.http.routers.tideline-alias.service: tideline
+      traefik.http.middlewares.tideline-alias.redirectregex.regex: ^https?://diary\.example\.com/(.*)
+      traefik.http.middlewares.tideline-alias.redirectregex.replacement: https://journal.example.com/$${1}
+      traefik.http.middlewares.tideline-alias.redirectregex.permanent: "true"
+```
+
 ## 4. Backups
 
 Everything lives in the `tideline-data` volume, in `tideline.db`. The journal content in it is encrypted, so backups are safe to store anywhere. To copy it safely while running:
@@ -87,5 +119,5 @@ The database upgrades itself on start. Take a backup first.
 | `SETUP_CODE` | random, printed in the log | Fixed code for creating the first admin |
 | `SESSION_IDLE_DAYS` | `14` | Days a sign-in lasts without being used |
 | `INVITE_HOURS` | `48` | Hours an invite link stays valid |
-| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy that sets `X-Forwarded-For` |
+| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy that sets `X-Forwarded-For`. Only the last address (the one the proxy added) is used |
 | `SOURCE_URL` | empty | Link to your copy of the source code, shown in Settings (AGPL-3.0) |

@@ -89,8 +89,11 @@ export function requireAdmin(event: RequestEvent): SessionUser {
 
 export function clientIp(event: RequestEvent): string {
 	if (config.trustProxy) {
+		// The proxy appends the address it saw. Earlier entries come from the client and can be made up,
+		// so only the last one is trustworthy for rate limiting.
 		const fwd = event.request.headers.get('x-forwarded-for');
-		if (fwd) return fwd.split(',')[0].trim();
+		const last = fwd?.split(',').pop()?.trim();
+		if (last) return last;
 	}
 	try {
 		return event.getClientAddress();

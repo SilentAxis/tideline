@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Run Tideline behind an existing Traefik. Use together with docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d --build
+#
+# Set these in .env (see docs/DEPLOY.md):
+#   TIDELINE_HOST           e.g. journal.example.com (ORIGIN must be https://<this>)
+#   TRAEFIK_NETWORK         the Docker network Traefik uses to reach containers
+#   TRAEFIK_CERTRESOLVER    your Traefik certificate resolver name
+#
+# To add middlewares (for example an IP allowlist), put them in a compose.local.yml override:
+#   traefik.http.routers.tideline.middlewares: internal-allowlist@file
+services:
+  tideline:
+    # No port on the host: only Traefik reaches the container.
+    ports: !reset []
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:?set TRAEFIK_NETWORK}
+      traefik.http.routers.tideline.rule: Host(`${TIDELINE_HOST:?set TIDELINE_HOST}`)
+      traefik.http.routers.tideline.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.tideline.tls: "true"
+      traefik.http.routers.tideline.tls.certresolver: ${TRAEFIK_CERTRESOLVER:?set TRAEFIK_CERTRESOLVER}
+      traefik.http.routers.tideline.service: tideline
+      traefik.http.services.tideline.loadbalancer.server.port: "3000"
+
+networks:
+  traefik:
+    name: ${TRAEFIK_NETWORK}
+    external: true
