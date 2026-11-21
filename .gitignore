@@ -1,0 +1,12 @@
+node_modules/
+/build/
+/.svelte-kit/
+/data-dev/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+coverage/
+.DS_Store

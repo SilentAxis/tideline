@@ -1,0 +1,282 @@
+{
+  "name": "Tideline default feelings wheel",
+  "version": 1,
+  "language": "en",
+  "license": "CC0-1.0",
+  "core": [
+    {
+      "id": "happy",
+      "word": "Happy",
+      "groups": [
+        {
+          "word": "Content",
+          "words": [
+            "Calm",
+            "Satisfied"
+          ]
+        },
+        {
+          "word": "Grateful",
+          "words": [
+            "Thankful",
+            "Appreciated"
+          ]
+        },
+        {
+          "word": "Joyful",
+          "words": [
+            "Delighted",
+            "Cheerful"
+          ]
+        },
+        {
+          "word": "Hopeful",
+          "words": [
+            "Optimistic",
+            "Encouraged"
+          ]
+        },
+        {
+          "word": "Proud",
+          "words": [
+            "Confident",
+            "Accomplished"
+          ]
+        },
+        {
+          "word": "Loved",
+          "words": [
+            "Connected",
+            "Cared for"
+          ]
+        },
+        {
+          "word": "Playful",
+          "words": [
+            "Silly",
+            "Lighthearted"
+          ]
+        },
+        {
+          "word": "Curious",
+          "words": [
+            "Interested",
+            "Inspired"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sad",
+      "word": "Sad",
+      "groups": [
+        {
+          "word": "Lonely",
+          "words": [
+            "Left out",
+            "Isolated"
+          ]
+        },
+        {
+          "word": "Hurt",
+          "words": [
+            "Let down",
+            "Disappointed"
+          ]
+        },
+        {
+          "word": "Grieving",
+          "words": [
+            "Heartbroken",
+            "Missing someone"
+          ]
+        },
+        {
+          "word": "Discouraged",
+          "words": [
+            "Hopeless",
+            "Defeated"
+          ]
+        },
+        {
+          "word": "Tired",
+          "words": [
+            "Drained",
+            "Numb"
+          ]
+        },
+        {
+          "word": "Guilty",
+          "words": [
+            "Regretful",
+            "Ashamed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anger",
+      "word": "Anger",
+      "groups": [
+        {
+          "word": "Frustrated",
+          "words": [
+            "Annoyed",
+            "Impatient"
+          ]
+        },
+        {
+          "word": "Resentful",
+          "words": [
+            "Bitter",
+            "Jealous"
+          ]
+        },
+        {
+          "word": "Irritated",
+          "words": [
+            "Grumpy",
+            "Touchy"
+          ]
+        },
+        {
+          "word": "Furious",
+          "words": [
+            "Livid",
+            "Enraged"
+          ]
+        },
+        {
+          "word": "Disrespected",
+          "words": [
+            "Dismissed",
+            "Unheard"
+          ]
+        },
+        {
+          "word": "Defensive",
+          "words": [
+            "Guarded",
+            "Argumentative"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fear",
+      "word": "Fear",
+      "groups": [
+        {
+          "word": "Anxious",
+          "words": [
+            "Nervous",
+            "Restless"
+          ]
+        },
+        {
+          "word": "Worried",
+          "words": [
+            "Uneasy",
+            "Dreading"
+          ]
+        },
+        {
+          "word": "Overwhelmed",
+          "words": [
+            "Stressed",
+            "Swamped"
+          ]
+        },
+        {
+          "word": "Insecure",
+          "words": [
+            "Self-conscious",
+            "Unsure"
+          ]
+        },
+        {
+          "word": "Scared",
+          "words": [
+            "Panicked",
+            "Terrified"
+          ]
+        },
+        {
+          "word": "Vulnerable",
+          "words": [
+            "Exposed",
+            "Fragile"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "surprise",
+      "word": "Surprise",
+      "groups": [
+        {
+          "word": "Amazed",
+          "words": [
+            "Awestruck",
+            "Moved"
+          ]
+        },
+        {
+          "word": "Excited",
+          "words": [
+            "Eager",
+            "Energized"
+          ]
+        },
+        {
+          "word": "Confused",
+          "words": [
+            "Puzzled",
+            "Torn"
+          ]
+        },
+        {
+          "word": "Shocked",
+          "words": [
+            "Stunned",
+            "Startled"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "disgust",
+      "word": "Disgust",
+      "groups": [
+        {
+          "word": "Repulsed",
+          "words": [
+            "Grossed out",
+            "Nauseated"
+          ]
+        },
+        {
+          "word": "Disapproving",
+          "words": [
+            "Judgmental",
+            "Offended"
+          ]
+        },
+        {
+          "word": "Uncomfortable",
+          "words": [
+            "Awkward",
+            "Squeamish"
+          ]
+        },
+        {
+          "word": "Fed up",
+          "words": [
+            "Sick of it",
+            "Over it"
+          ]
+        }
+      ]
+    }
+  ]
+}

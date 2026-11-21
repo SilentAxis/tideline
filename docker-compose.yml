@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+services:
+  tideline:
+    build: .
+    image: tideline:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
+    ports:
+      # Only the reverse proxy on this machine can reach it. See docs/DEPLOY.md.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - tideline-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  tideline-data:
