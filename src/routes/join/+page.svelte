@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
 	import { api } from '$lib/client/api';
 	import { prepareAccount } from '$lib/client/auth';
-	import { openVault } from '$lib/client/session';
+	import { openVault, takeFragmentToken } from '$lib/client/session';
 	import AccountForm from '$lib/components/AccountForm.svelte';
 	import Brand from '$lib/components/Brand.svelte';
 	import RecoveryCodeStep from '$lib/components/RecoveryCodeStep.svelte';
@@ -19,8 +18,7 @@
 
 	onMount(async () => {
 		// The invite token travels in the #fragment, so it never shows up in server or proxy logs.
-		token = location.hash.slice(1);
-		replaceState('/join', {});
+		token = takeFragmentToken();
 		if (!token) return (phase = 'invalid');
 		try {
 			const r = await api<{ valid: boolean }>('/api/invites/check', 'POST', { token });

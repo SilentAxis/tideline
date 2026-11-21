@@ -49,3 +49,20 @@ export function requireUnlocked(path: string): boolean {
 	goto(`/login?next=${encodeURIComponent(path)}`);
 	return false;
 }
+
+/**
+ * Reads a one-time token from the address's #fragment, then removes it from the address bar and history.
+ * Uses the browser's own history API: SvelteKit's replaceState throws if called before its router has
+ * started, which is exactly when a page opened from a link runs this.
+ */
+export function takeFragmentToken(): string {
+	const t = location.hash.slice(1);
+	if (t) {
+		try {
+			history.replaceState(history.state, '', location.pathname + location.search);
+		} catch {
+			/* leaving the token in the address bar is harmless here */
+		}
+	}
+	return t;
+}
