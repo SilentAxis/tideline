@@ -7,6 +7,8 @@ const config = {
 	preprocess: vitePreprocess(),
 	kit: {
 		adapter: adapter({ out: 'build' }),
+		// Check every few minutes whether a newer Tideline has been deployed (see +layout.svelte).
+		version: { pollInterval: 5 * 60_000 },
 		// Strict Content Security Policy. The app never loads anything from another site.
 		// 'wasm-unsafe-eval' is needed for the Argon2id WebAssembly module (hash-wasm).
 		csp: {
