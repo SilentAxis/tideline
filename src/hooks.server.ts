@@ -46,6 +46,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	for (const [k, v] of Object.entries(SECURITY_HEADERS)) response.headers.set(k, v);
 	if (url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=31536000');
 	if (isApi) response.headers.set('Cache-Control', 'no-store');
+	// Pages are checked with the server every time, so a reload always gets the newest app.
+	// The scripts they load have content hashes in their names and are cached as usual.
+	else if (response.headers.get('content-type')?.startsWith('text/html')) response.headers.set('Cache-Control', 'no-cache');
 	return response;
 };
 
