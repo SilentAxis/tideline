@@ -39,7 +39,7 @@ export function weeklyStats(days: DayData[], firstWeek: string, weeks: number): 
 		const i = index.get(weekStart(day));
 		if (i === undefined) continue;
 		const w = out[i];
-		for (const slot of Object.values(doc.slots)) {
+		for (const slot of doc.entries) {
 			if (!hasContent(slot)) continue;
 			w.entries++;
 			if (slot.tone && TONES.includes(slot.tone)) w.tone[slot.tone]++;
@@ -75,7 +75,7 @@ export function pleasantShareOf(weeks: WeekStats[]): number | null {
 export function topWords(days: DayData[], limit = 5): { word: string; core: CoreId | null; count: number }[] {
 	const counts = new Map<string, { word: string; core: CoreId | null; count: number }>();
 	for (const { doc } of days)
-		for (const slot of Object.values(doc.slots))
+		for (const slot of doc.entries)
 			for (const f of slot.feelings ?? []) {
 				const k = f.path.join('/');
 				const cur = counts.get(k) ?? { word: f.word, core: coreOf(f), count: 0 };

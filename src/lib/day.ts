@@ -10,7 +10,7 @@ export interface Feeling {
 	path: string[];
 }
 
-/** One hour's entry: the same fields as a mindful emotions journal row. */
+/** One check-in: the same fields as a mindful emotions journal row. */
 export interface SlotEntry {
 	/** Describe your experience. */
 	text: string;
@@ -29,10 +29,74 @@ export function hasContent(s: SlotEntry | undefined): boolean {
 	return !!s && (!!s.text.trim() || !!s.feelings?.length || !!s.body?.trim() || !!s.tone || s.intensity !== undefined);
 }
 
+/** A check-in at a particular minute. An hour can hold several. */
+export interface Entry extends SlotEntry {
+	/** Random id, stable across edits, used to merge saves from two devices. */
+	id: string;
+	/** Minutes after midnight, 0 to 1439. */
+	time: number;
+}
+
 /** Everything one person wrote on one day. Encrypted as a single blob. */
 export interface DayDoc {
+	v: 2;
+	entries: Entry[];
+}
+
+/** Version 1 pages held at most one entry per hour. */
+export interface DayDocV1 {
 	v: 1;
 	slots: Record<string, SlotEntry>;
+}
+
+/** Read a decrypted page of any version as the current shape. */
+export function normalizeDay(raw: DayDoc | DayDocV1 | null | undefined): DayDoc {
+	if (!raw) return emptyDay();
+	if (raw.v === 2) return { v: 2, entries: (raw.entries ?? []).filter((e) => e && typeof e.id === 'string').map((e) => ({ ...e, time: clampTime(e.time) })) };
+	const entries: Entry[] = Object.entries(raw.slots ?? {}).map(([h, s]) => ({ ...s, id: `h${clampHour(Number(h))}`, time: clampHour(Number(h)) * 60 }));
+	return { v: 2, entries: sortEntries(entries) };
+}
+
+export function clampTime(t: number): number {
+	return Math.min(1439, Math.max(0, Math.trunc(Number.isFinite(t) ? t : 0)));
+}
+
+export function sortEntries<T extends Entry>(list: T[]): T[] {
+	return list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+}
+
+export function hourOf(e: Entry): number {
+	return Math.floor(e.time / 60);
+}
+
+/** The entries in one hour, earliest first. */
+export function entriesIn(doc: DayDoc, hour: number): Entry[] {
+	return sortEntries(doc.entries.filter((e) => hourOf(e) === hour));
+}
+
+/** "2:05 PM" or "14:05". */
+export function formatTime(t: number, clock: Clock): string {
+	const h = Math.floor(t / 60);
+	const m = String(t % 60).padStart(2, '0');
+	if (clock === '24') return `${String(h).padStart(2, '0')}:${m}`;
+	return `${h % 12 || 12}:${m} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "HH:MM" for an <input type="time">, and back. */
+export function timeValue(t: number): string {
+	return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+export function parseTimeValue(v: string): number | null {
+	const m = /^(\d{1,2}):(\d{2})/.exec(v);
+	if (!m) return null;
+	const h = Number(m[1]);
+	const min = Number(m[2]);
+	return h < 24 && min < 60 ? h * 60 + min : null;
+}
+
+export function newEntryId(): string {
+	const b = crypto.getRandomValues(new Uint8Array(9));
+	return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_');
 }
 
 export interface UserSettings {
@@ -45,7 +109,7 @@ export interface UserSettings {
 export const DEFAULT_SETTINGS: UserSettings = { hourStart: 6, hourEnd: 23, clock: '12', lockMinutes: 5 };
 
 export function emptyDay(): DayDoc {
-	return { v: 1, slots: {} };
+	return { v: 2, entries: [] };
 }
 
 export function formatHour(h: number, clock: Clock): string {
@@ -108,7 +172,7 @@ export function longDate(day: string): string {
 }
 
 export function countEntries(doc: DayDoc): number {
-	return Object.values(doc.slots).filter(hasContent).length;
+	return doc.entries.filter(hasContent).length;
 }
 
 /** The Sunday that starts the week containing `day` (weeks run Sunday to Saturday, like a paper sheet). */

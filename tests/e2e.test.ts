@@ -55,17 +55,37 @@ describe.skipIf(!BASE)('running server', () => {
 		expect(m.user.role).toBe('admin');
 		expect(m.settings).toEqual({ hourStart: 6, hourEnd: 23, clock: '12', lockMinutes: 5 });
 
-		const v = await saveDay(key, m.user.id, '2026-11-21', { v: 1, slots: { '14': { text: 'Nervous before the talk' } } }, 0);
+		const v = await saveDay(key, m.user.id, '2026-11-21', { v: 2, entries: [{ id: 'e1', time: 845, text: 'Nervous before the talk' }] }, 0);
 		expect(v).toBe(1);
 		const raw = await api<{ blob: string }>('/api/days/2026-11-21');
 		expect(raw.blob).not.toContain('Nervous');
 
 		const again = await unlockWithPassword(m, password);
-		const day = await loadDay(again, m.user.id, '2026-11-21');
-		expect(day.doc.slots['14'].text).toBe('Nervous before the talk');
+		const day = await loadDay(() => again, m.user.id, '2026-11-21');
+		expect(day.doc.entries[0].text).toBe('Nervous before the talk');
 
-		await expect(saveDay(key, m.user.id, '2026-11-21', { v: 1, slots: {} }, 0)).rejects.toThrow(/another device/);
+		await expect(saveDay(key, m.user.id, '2026-11-21', { v: 2, entries: [] }, 0)).rejects.toThrow(/another device/);
 		await expect(unlockWithPassword(m, 'wrong password entirely')).rejects.toThrow(/isn’t right/);
+	});
+
+	it('saves reminder times and sends a test when the server has a channel', async () => {
+		const r = await api<{ channels: { email: boolean; imessage: boolean } }>('/api/reminders');
+		if (!r.channels.imessage) return;
+		await expect(api('/api/reminders', 'PUT', { timezone: 'Mars/Base', via: '', items: [] })).rejects.toThrow(/time zone/);
+		await expect(api('/api/reminders', 'PUT', { timezone: 'America/Toronto', via: 'imessage', imessage: '5555550123', items: [] })).rejects.toThrow(/country code/);
+		const saved = await api<{ reminders: { items: { label: string }[]; imessage: string } }>('/api/reminders', 'PUT', {
+			timezone: 'America/Toronto',
+			via: 'imessage',
+			imessage: '+1 (555) 555-0123',
+			skipRecent: true,
+			items: [
+				{ label: 'Before work', minute: 450, days: 62, enabled: true },
+				{ label: 'Before bed', minute: 1290, days: 127, enabled: true }
+			]
+		});
+		expect(saved.reminders.imessage).toBe('+15555550123');
+		expect(saved.reminders.items.map((i) => i.label)).toEqual(['Before work', 'Before bed']);
+		expect((await api<{ sentTo: string[] }>('/api/reminders/test', 'POST', {})).sentTo).toEqual(['iMessage']);
 	});
 
 	it('invites a member who then can’t see admin pages', async () => {

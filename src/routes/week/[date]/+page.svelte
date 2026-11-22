@@ -12,7 +12,9 @@
 		addDays,
 		bandsFor,
 		emptyDay,
-		formatHour,
+		formatTime,
+		hourOf,
+		sortEntries,
 		hasContent,
 		isValidDay,
 		localDay,
@@ -20,7 +22,7 @@
 		weekday,
 		weekStart,
 		type DayDoc,
-		type SlotEntry,
+		type Entry,
 		type Tone
 	} from '$lib/day';
 	import { CORE_IDS, coreName, coreOf, feelingKey } from '$lib/wheel';
@@ -29,6 +31,7 @@
 	let docs = $state<Record<string, DayDoc>>({});
 	let loading = $state(true);
 	let error = $state('');
+	let lockedCount = $state(0);
 	let view = $state<'sheet' | 'journal'>('sheet');
 	let filter = $state<'all' | Tone>('all');
 
@@ -59,8 +62,9 @@
 		loading = true;
 		error = '';
 		try {
-			const list = await loadRange(vault.key!, vault.user!.id, s, addDays(s, 6));
-			docs = Object.fromEntries(list.map((d) => [d.day, d.doc]));
+			const r = await loadRange((g) => vault.keyFor(g), vault.user!.id, s, addDays(s, 6));
+			docs = Object.fromEntries(r.days.map((d) => [d.day, d.doc]));
+			lockedCount = r.locked;
 		} catch (e) {
 			error = (e as Error).name === 'OperationError' ? 'A page couldn’t be decrypted with your key.' : (e as Error).message;
 		} finally {
@@ -78,14 +82,12 @@
 		const cores = new Set<string>();
 		let best: { word: string; score: number } | null = null;
 		let first: number | null = null;
-		for (const h of hours) {
-			const s = doc.slots[String(h)];
-			if (!hasContent(s)) continue;
-			first ??= h;
-			for (const f of s!.feelings ?? []) {
+		for (const s of sortEntries(doc.entries.filter((e) => hours.includes(hourOf(e)) && hasContent(e)))) {
+			first ??= hourOf(s);
+			for (const f of s.feelings ?? []) {
 				const c = coreOf(f);
 				if (c) cores.add(c);
-				const score = (s!.intensity ?? 0) + f.path.length;
+				const score = (s.intensity ?? 0) + f.path.length;
 				if (!best || score > best.score) best = { word: f.word, score };
 			}
 		}
@@ -94,10 +96,7 @@
 
 	const rows = $derived(
 		days.flatMap((d) =>
-			Object.entries(docs[d]?.slots ?? {})
-				.filter(([, s]) => hasContent(s))
-				.map(([h, s]) => ({ day: d, hour: Number(h), s: s as SlotEntry }))
-				.sort((a, b) => a.hour - b.hour)
+			sortEntries((docs[d]?.entries ?? []).filter(hasContent)).map((s) => ({ day: d, s: s as Entry }))
 		)
 	);
 	const shown = $derived(filter === 'all' ? rows : rows.filter((r) => r.s.tone === filter));
@@ -124,6 +123,9 @@
 		<button aria-pressed={view === 'journal'} onclick={() => (view = 'journal')}>Emotions journal</button>
 	</div>
 
+	{#if lockedCount}
+		<div class="warning small">{lockedCount} {lockedCount === 1 ? 'page' : 'pages'} from before your password reset {lockedCount === 1 ? 'is' : 'are'} locked. <a href="/settings#older-pages">Unlock older pages</a></div>
+	{/if}
 	{#if loading}
 		<p class="muted">Decrypting your week…</p>
 	{:else if error}
@@ -162,10 +164,10 @@
 				<button aria-pressed={filter === t} onclick={() => (filter = t)}>{TONE_LABEL[t]}</button>
 			{/each}
 		</div>
-		{#each shown as r (`${r.day}-${r.hour}`)}
+		{#each shown as r (`${r.day}-${r.s.id}`)}
 			<article class="jrow">
 				<div class="row spread">
-					<a href="/day/{r.day}#h{r.hour}"><b>{weekday(r.day)} {shortDate(r.day)} · {formatHour(r.hour, vault.settings.clock)}</b></a>
+					<a href="/day/{r.day}#e{r.s.id}"><b>{weekday(r.day)} {shortDate(r.day)} · {formatTime(r.s.time, vault.settings.clock)}</b></a>
 					{#if r.s.tone}<span class="pill">{TONE_LABEL[r.s.tone]}</span>{/if}
 				</div>
 				<dl>

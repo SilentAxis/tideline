@@ -12,7 +12,7 @@ function day(params: { day: string }): string {
 export const GET = (event) => {
 	const user = requireUser(event);
 	const d = getDay(user.id, day(event.params));
-	return json(d ? { blob: toB64(d.blob), version: d.version, updatedAt: d.updatedAt } : { blob: null, version: 0 });
+	return json(d ? { blob: toB64(d.blob), version: d.version, updatedAt: d.updatedAt, keyGen: d.keyGen } : { blob: null, version: 0 });
 };
 
 export const PUT = async (event) => {

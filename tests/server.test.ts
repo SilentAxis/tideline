@@ -15,6 +15,7 @@ process.env.SETUP_CODE = 'TEST-CODE';
 const accounts = await import('$lib/server/accounts');
 const sessions = await import('$lib/server/sessions');
 const { closeDb, getDb } = await import('$lib/server/db');
+const totp = await import('$lib/server/totp');
 
 async function input(username: string, password: string) {
 	const a = await newAccount(password, FAST_KDF);
@@ -63,9 +64,9 @@ describe('sign-in', () => {
 		const pre = accounts.prelogin('alex');
 		const good = await derivePasswordKeys('a long admin password', pre.kdfSalt, pre.kdfParams);
 		const ok = await accounts.login('ALEX', good.authKey);
-		expect(ok?.user.role).toBe('admin');
+		expect(ok.ok && ok.user.role).toBe('admin');
 		const bad = await derivePasswordKeys('not the password', pre.kdfSalt, pre.kdfParams);
-		expect(await accounts.login('alex', bad.authKey)).toBeNull();
+		expect(await accounts.login('alex', bad.authKey)).toEqual({ ok: false, reason: 'bad' });
 	});
 
 	it('gives unknown usernames a stable, believable salt', () => {
@@ -146,7 +147,7 @@ describe('recovery', () => {
 
 		const pre = accounts.prelogin('sam');
 		const k = await derivePasswordKeys('sam brand new password', pre.kdfSalt, pre.kdfParams);
-		expect(await accounts.login('sam', k.authKey)).not.toBeNull();
+		expect((await accounts.login('sam', k.authKey)).ok).toBe(true);
 	});
 });
 
@@ -157,5 +158,63 @@ describe('admin', () => {
 		accounts.setDisabled(adminId, jordan.id, true);
 		expect(sessions.sessionUser(t)).toBeNull();
 		expect(() => accounts.setDisabled(adminId, adminId, true)).toThrow(/your own/);
+	});
+});
+
+describe('authenticator app', () => {
+	it('is needed at password sign-in once turned on', async () => {
+		const pre = accounts.prelogin('alex');
+		const k = await derivePasswordKeys('a long admin password', pre.kdfSalt, pre.kdfParams);
+		const secret = totp.newTotpSecret();
+		accounts.setTotp(adminId, secret);
+		expect(await accounts.login('alex', k.authKey)).toEqual({ ok: false, reason: 'code-needed' });
+		expect(await accounts.login('alex', k.authKey, '000000')).toEqual({ ok: false, reason: 'code-wrong' });
+		const code = totp.hotp(secret, totp.stepAt());
+		expect((await accounts.login('alex', k.authKey, code)).ok).toBe(true);
+		expect(await accounts.login('alex', k.authKey, code)).toEqual({ ok: false, reason: 'code-wrong' });
+		expect(accounts.profile(adminId).totpEnabled).toBe(true);
+		accounts.setTotp(adminId, null);
+	});
+});
+
+describe('admin reset', () => {
+	it('gives a new key, keeps old pages locked, and lets the old recovery code unlock them', async () => {
+		const inv = accounts.createInvite(adminId);
+		const { account: before, input: i } = await input('casey', 'casey first password');
+		const id = await accounts.joinWithInvite(inv.token, i);
+		accounts.putDay(id, '2026-11-01', new Uint8Array(40).fill(3), 0);
+		accounts.addPasskey({ id: 'pk-casey', userId: id, publicKey: new Uint8Array(65), counter: 0, transports: [], name: 'Phone', wrappedKey: new Uint8Array(60) });
+		const t = sessions.createSession(id, 'test');
+
+		expect(() => accounts.createReset(id, id)).toThrow(/your own recovery code/);
+		const reset = accounts.createReset(adminId, id);
+		expect(accounts.resetInfo(reset.token)?.username).toBe('casey');
+
+		const after = await newAccount('casey new password', FAST_KDF);
+		const m = after.material;
+		const user = await accounts.completeReset(
+			reset.token,
+			{ kdfSalt: fromB64(m.kdfSalt), kdfParams: m.kdfParams, authKey: fromB64(m.authKey), wrappedKeyPassword: fromB64(m.wrappedKeyPassword) },
+			{ recoveryAuth: fromB64(m.recoveryAuth), wrappedKeyRecovery: fromB64(m.wrappedKeyRecovery) }
+		);
+		expect(user?.username).toBe('casey');
+		expect(accounts.resetInfo(reset.token)).toBeNull();
+		expect(sessions.sessionUser(t)).toBeNull();
+		expect(accounts.listPasskeys(id)).toHaveLength(0);
+		expect(accounts.profile(id)).toMatchObject({ keyGen: 2, lockedGens: [1] });
+		expect(accounts.getDay(id, '2026-11-01')?.keyGen).toBe(1);
+
+		accounts.putDay(id, '2026-11-02', new Uint8Array(40).fill(4), 0);
+		expect(accounts.getDay(id, '2026-11-02')?.keyGen).toBe(2);
+
+		const newRk = await deriveRecoveryKeys(parseRecoveryCode(after.recoveryCode));
+		expect(await accounts.oldKeyStart(id, 1, newRk.authKey)).toBeNull();
+		const oldRk = await deriveRecoveryKeys(parseRecoveryCode(before.recoveryCode));
+		const wrapped = await accounts.oldKeyStart(id, 1, oldRk.authKey);
+		expect(wrapped).not.toBeNull();
+		expect(() => accounts.oldKeyLink(id, 2, new Uint8Array(60))).toThrow(/older/);
+		accounts.oldKeyLink(id, 1, new Uint8Array(60).fill(9));
+		expect(accounts.keyring(id)).toEqual([{ gen: 1, wrappedKey: new Uint8Array(60).fill(9), wrappedByGen: 2 }]);
+		expect(accounts.profile(id).lockedGens).toEqual([]);
 	});
 });

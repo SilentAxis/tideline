@@ -20,7 +20,7 @@ describe('what the server receives', () => {
 		const acct = await newAccount(password, FAST_KDF);
 		sent.push(JSON.stringify(acct.material)); // what account creation would upload
 
-		await saveDay(acct.journalKey, 1, '2026-11-21', { v: 1, slots: { '14': { text: secretText, feelings: [{ word: 'Nervous', path: ['Fear', 'Anxious', 'Nervous'] }] } } }, 0);
+		await saveDay(acct.journalKey, 1, '2026-11-21', { v: 2, entries: [{ id: 'a1', time: 845, text: secretText, feelings: [{ word: 'Nervous', path: ['Fear', 'Anxious', 'Nervous'] }] }] }, 0);
 
 		const all = sent.join('\n');
 		expect(all).not.toContain(password);

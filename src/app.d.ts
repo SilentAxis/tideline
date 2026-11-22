@@ -5,6 +5,8 @@ declare global {
 	namespace App {
 		interface Error {
 			message: string;
+			/** A machine-readable reason, e.g. "code-needed", so the app can react. */
+			code?: string;
 		}
 		interface Locals {
 			user: SessionUser | null;

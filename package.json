@@ -1,6 +1,6 @@
 {
   "name": "tideline",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "description": "A self-hosted, end-to-end encrypted feelings journal for families.",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -18,13 +18,17 @@
     "licenses": "node scripts/check-licenses.mjs"
   },
   "dependencies": {
-    "hash-wasm": "4.13.0"
+    "@simplewebauthn/server": "14.1.0",
+    "hash-wasm": "4.13.0",
+    "nodemailer": "10.3.1",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "@sveltejs/adapter-node": "5.5.8",
     "@sveltejs/kit": "2.70.4",
     "@sveltejs/vite-plugin-svelte": "6.2.4",
     "@types/node": "24.19.2",
+    "@types/nodemailer": "8.0.2",
     "svelte": "5.59.1",
     "svelte-check": "4.7.8",
     "typescript": "5.9.3",

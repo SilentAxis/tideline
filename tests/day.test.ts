@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { addDays, bandsFor, countEntries, formatHour, isValidDay } from '$lib/day';
+import { addDays, bandsFor, countEntries, entriesIn, formatHour, formatTime, normalizeDay, parseTimeValue, timeValue, isValidDay } from '$lib/day';
 
 describe('formatHour', () => {
 	it('uses AM/PM', () => {
@@ -41,7 +41,37 @@ describe('dates', () => {
 		expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
 		expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
 	});
-	it('counts only hours with writing', () => {
-		expect(countEntries({ v: 1, slots: { '7': { text: 'hi' }, '8': { text: '  ' } } })).toBe(1);
+	it('counts only entries with writing', () => {
+		expect(countEntries(normalizeDay({ v: 1, slots: { '7': { text: 'hi' }, '8': { text: '  ' } } }))).toBe(1);
+		expect(countEntries({ v: 2, entries: [{ id: 'a', time: 600, text: 'x' }, { id: 'b', time: 601, text: '' }, { id: 'c', time: 605, text: 'y' }] })).toBe(2);
+	});
+});
+
+describe('timed entries', () => {
+	it('turns a version 1 page into entries on the hour, with stable ids', () => {
+		const d = normalizeDay({ v: 1, slots: { '14': { text: 'later' }, '7': { text: 'early', tone: 'pleasant' } } });
+		expect(d.v).toBe(2);
+		expect(d.entries.map((e) => [e.id, e.time, e.text])).toEqual([
+			['h7', 420, 'early'],
+			['h14', 840, 'later']
+		]);
+		expect(d.entries[0].tone).toBe('pleasant');
+	});
+	it('groups several entries in one hour, earliest first', () => {
+		const d = { v: 2 as const, entries: [{ id: 'b', time: 14 * 60 + 40, text: 'calmer' }, { id: 'a', time: 14 * 60 + 5, text: 'angry' }, { id: 'c', time: 15 * 60, text: 'next' }] };
+		expect(entriesIn(d, 14).map((e) => e.id)).toEqual(['a', 'b']);
+		expect(entriesIn(d, 15).map((e) => e.id)).toEqual(['c']);
+	});
+	it('formats and parses minutes', () => {
+		expect(formatTime(14 * 60 + 5, '12')).toBe('2:05 PM');
+		expect(formatTime(5, '12')).toBe('12:05 AM');
+		expect(formatTime(14 * 60 + 5, '24')).toBe('14:05');
+		expect(timeValue(9 * 60 + 7)).toBe('09:07');
+		expect(parseTimeValue('23:59')).toBe(1439);
+		expect(parseTimeValue('24:00')).toBeNull();
+		expect(parseTimeValue('nope')).toBeNull();
+	});
+	it('clamps bad times from a damaged page', () => {
+		expect(normalizeDay({ v: 2, entries: [{ id: 'x', time: 5000, text: 'a' }] }).entries[0].time).toBe(1439);
 	});
 });

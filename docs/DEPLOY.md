@@ -56,7 +56,64 @@ journal.example.com {
 
 Reminder links (coming in Phase 4) then only open when someone is at home or on the VPN.
 
-## 4. Backups
+### Behind an existing Traefik
+
+If Traefik already runs on the server, skip Caddy and use `docker-compose.traefik.yml`. It removes the host port and adds Traefik labels. In `.env`:
+
+```
+ORIGIN=https://journal.example.com
+TRUST_PROXY=1
+COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
+TIDELINE_HOST=journal.example.com
+TRAEFIK_NETWORK=proxy            # the network Traefik reaches containers on
+TRAEFIK_CERTRESOLVER=letsencrypt # your resolver; a DNS-challenge resolver works for private installs
+```
+
+Then `docker compose up -d --build`.
+
+Anything specific to your install goes in `compose.local.yml` (ignored by git), added to the end of `COMPOSE_FILE`. For example, an IP allowlist and a second name that forwards to the main one:
+
+```yaml
+services:
+  tideline:
+    labels:
+      traefik.http.routers.tideline.middlewares: internal-allowlist@file
+      traefik.http.routers.tideline-alias.rule: Host(`diary.example.com`)
+      traefik.http.routers.tideline-alias.entrypoints: websecure
+      traefik.http.routers.tideline-alias.tls.certresolver: letsencrypt
+      traefik.http.routers.tideline-alias.middlewares: internal-allowlist@file,tideline-alias
+      traefik.http.routers.tideline-alias.service: tideline
+      traefik.http.middlewares.tideline-alias.redirectregex.regex: ^https?://diary\.example\.com/(.*)
+      traefik.http.middlewares.tideline-alias.redirectregex.replacement: https://journal.example.com/$${1}
+      traefik.http.middlewares.tideline-alias.redirectregex.permanent: "true"
+```
+
+## 4. Reminders (optional)
+
+People can choose check-in reminders in Settings, by email, iMessage or both. Turn on whichever you can offer, then restart Tideline. The log says `Reminders on: …` when it worked.
+
+**Email** needs an SMTP account. Any provider that supports SMTP works (Fastmail, Gmail with an app password, your ISP, or a relay on your network):
+
+```bash
+SMTP_URL=smtps://user%40example.com:app-password@smtp.example.com:465
+MAIL_FROM=Tideline <tideline@example.com>
+```
+
+Use `smtps://…:465` for TLS from the start, or `smtp://…:587` for STARTTLS. Write any `@` or `:` inside the user name or password as `%40` and `%3A`.
+
+**iMessage** goes through a [BlueBubbles](https://bluebubbles.app) server running on a Mac signed into iMessage. Use the server's address as Tideline's container sees it, and its password:
+
+```bash
+BLUEBUBBLES_URL=http://192.168.1.20:1234
+BLUEBUBBLES_PASSWORD=your-bluebubbles-password
+# BLUEBUBBLES_METHOD=private-api   # only if you've turned on the Private API
+```
+
+BlueBubbles sends its password in the address of each request, so keep it on your home network or behind HTTPS. Reminders come from the Apple ID signed in on that Mac.
+
+What a reminder says: the name the person gave it and a link to Tideline, nothing more. Everyone picks their own times, days and addresses. Times follow the time zone of the device they last saved from. If the server was down at a reminder's time, it still goes out up to 15 minutes late, then waits for the next day.
+
+## 5. Backups
 
 Everything lives in the `tideline-data` volume, in `tideline.db`. The journal content in it is encrypted, so backups are safe to store anywhere. To copy it safely while running:
 
@@ -67,7 +124,7 @@ docker compose cp tideline:/data/backup.db ./tideline-backup-$(date +%F).db
 
 A backup can't bring back a journal whose owner has lost both their password and recovery code.
 
-## 5. Updating
+## 6. Updating
 
 ```bash
 git pull
@@ -87,5 +144,11 @@ The database upgrades itself on start. Take a backup first.
 | `SETUP_CODE` | random, printed in the log | Fixed code for creating the first admin |
 | `SESSION_IDLE_DAYS` | `14` | Days a sign-in lasts without being used |
 | `INVITE_HOURS` | `48` | Hours an invite link stays valid |
-| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy that sets `X-Forwarded-For` |
+| `TRUST_PROXY` | off | Set to `1` behind a reverse proxy that sets `X-Forwarded-For`. Only the last address (the one the proxy added) is used |
 | `SOURCE_URL` | empty | Link to your copy of the source code, shown in Settings (AGPL-3.0) |
+| `SMTP_URL` | empty | SMTP server for email reminders, e.g. `smtps://user:pass@smtp.example.com:465` |
+| `MAIL_FROM` | empty | From address on reminder emails |
+| `BLUEBUBBLES_URL` | empty | BlueBubbles server for iMessage reminders |
+| `BLUEBUBBLES_PASSWORD` | empty | That server's password |
+| `BLUEBUBBLES_METHOD` | `apple-script` | `private-api` if the BlueBubbles Private API is on |
+| `REMINDERS` | on | Set to `0` to stop this copy sending reminders |

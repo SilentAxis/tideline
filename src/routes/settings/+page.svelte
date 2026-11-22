@@ -8,6 +8,8 @@
 	import { vault } from '$lib/client/vault.svelte';
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import RecoveryCodeStep from '$lib/components/RecoveryCodeStep.svelte';
+	import ReminderSettings from '$lib/components/ReminderSettings.svelte';
+	import SecuritySettings from '$lib/components/SecuritySettings.svelte';
 	import { formatHour, type Clock, type UserSettings } from '$lib/day';
 
 	const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -138,6 +140,10 @@
 		</div>
 	</form>
 
+	<ReminderSettings />
+
+	<SecuritySettings />
+
 	<form class="card" onsubmit={savePassword}>
 		<h2>Change password</h2>
 		<label class="field" for="pwc">Current password<input id="pwc" type="password" bind:value={pwCurrent} autocomplete="current-password" required /></label>
@@ -162,7 +168,7 @@
 
 	<div class="card">
 		<h2>Coming next</h2>
-		<p class="muted small">Passkeys, authenticator codes, reminders, the feelings wheel and trends arrive in later releases.</p>
+		<p class="muted small">Opt-in sharing of your weekly stats and encrypted backups arrive in a later release.</p>
 	</div>
 
 	<div class="row spread">

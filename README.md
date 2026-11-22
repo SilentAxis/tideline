@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Tideline
 
-A private, self-hosted feelings journal for families. Every day opens as a new page broken into hours. Each hour holds free writing. The feelings wheel, check-in prompts and trends arrive in later releases.
+A private, self-hosted feelings journal for families. Every day opens as a new page broken into hours, and you can check in at any minute, as often as you like. Each check-in has the fields of a mindful emotions journal: what happened, pleasant/neutral/unpleasant, feelings from a wheel, intensity and body sensations.
 
 **Only the person who writes an entry can read it.** Entries are encrypted in the browser before they're saved. The server, and whoever runs it, stores only scrambled bytes. The family admin can invite and manage accounts but can never read a journal.
 
-> **Status: 0.1, early development.** Phase 1 is done: accounts, invites, the encryption core, recovery codes and the hourly day page. Passkeys, authenticator codes, the feelings wheel, reminders and trends are next. See [the roadmap](#roadmap). Don't rely on it for anything you can't afford to lose yet.
+> **Status: 0.4, early development.** Done so far: encryption, accounts, the hourly day page with as many check-ins per hour as you like, the feelings wheel, week view, trends, passkeys, authenticator codes, admin resets, and email and iMessage reminders. Stat sharing and encrypted backups are next. See [the roadmap](#roadmap). Don't rely on it for anything you can't afford to lose yet.
 
 ## How the privacy works
 
@@ -18,7 +18,7 @@ Details, including what this does *not* protect against: [docs/THREAT_MODEL.md](
 
 ## Run it
 
-You need Docker and a domain name pointing at your server. Passkeys (coming next) require HTTPS and a fixed address.
+You need Docker and a domain name pointing at your server. Passkeys require HTTPS and a fixed address.
 
 ```bash
 git clone <this repository> tideline && cd tideline
@@ -47,9 +47,10 @@ Node 22.13 or newer is required (Tideline uses Node's built-in SQLite).
 | Phase | What | Status |
 |---|---|---|
 | 1 | Accounts, invites, encryption, recovery codes, hourly day page, settings | Done |
-| 2 | Feelings wheel, pleasant/neutral/unpleasant, intensity, body sensations, week view, Emotions journal, my trends | Next |
-| 3 | Passkeys that unlock the journal, authenticator codes, admin password reset | |
-| 4 | Opt-in stat sharing with chosen people, email and iMessage (BlueBubbles) reminders, encrypted backups | |
+| 2 | Feelings wheel, pleasant/neutral/unpleasant, intensity, body sensations, week view, Emotions journal, my trends | Done |
+| 3 | Passkeys that unlock the journal, authenticator codes, admin password reset | Done |
+| 4a | Several timed check-ins per hour, email and iMessage (BlueBubbles) reminders | Done |
+| 4b | Opt-in stat sharing with chosen people, encrypted backups | Next |
 | After 1.0 | More reminder connectors: Telegram, phone notifications, Signal, Discord, WhatsApp, Apprise | |
 
 ## Contributing
@@ -62,4 +63,4 @@ Tideline is free software, licensed under the [GNU Affero General Public License
 
 The default feelings word list in [`data/wheel.json`](data/wheel.json) is public domain ([CC0 1.0](LICENSES/CC0-1.0.txt)). See [data/WORDLIST.md](data/WORDLIST.md) for where it came from.
 
-The check-in prompts planned for Phase 2 credit the people who developed the techniques (for example RAIN, by Michele McDonald and Tara Brach). No third-party worksheet or handout material is included.
+The check-in prompts credit the people who developed the techniques (for example RAIN, by Michele McDonald and Tara Brach). No third-party worksheet or handout material is included.

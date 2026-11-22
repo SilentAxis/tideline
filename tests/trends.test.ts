@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { weekStart, type DayDoc } from '$lib/day';
+import { normalizeDay, weekStart, type DayDoc, type DayDocV1 } from '$lib/day';
 import { avgIntensity, pleasantShare, pleasantShareOf, topWords, weeklyStats } from '$lib/trends';
 import { coreOf, searchWords, WORDS } from '$lib/wheel';
 
 const nervous = { word: 'Nervous', path: ['Fear', 'Anxious', 'Nervous'] };
 const calm = { word: 'Calm', path: ['Happy', 'Content', 'Calm'] };
 
-const doc = (slots: DayDoc['slots']): DayDoc => ({ v: 1, slots });
+// Tests describe pages hour by hour, the version 1 way, which also checks the conversion.
+const doc = (slots: DayDocV1['slots']): DayDoc => normalizeDay({ v: 1, slots });
 
 describe('wheel', () => {
 	it('finds the core feeling for any word', () => {

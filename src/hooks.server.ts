@@ -2,6 +2,7 @@
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit';
 import { currentSetupCode } from '$lib/server/accounts';
 import { getDb } from '$lib/server/db';
+import { startReminders } from '$lib/server/reminders';
 import { COOKIE, sessionUser } from '$lib/server/sessions';
 
 export const init: ServerInit = async () => {
@@ -11,6 +12,7 @@ export const init: ServerInit = async () => {
 		console.log('\n  Tideline has no accounts yet.');
 		console.log(`  Open /setup and enter this setup code to create the admin account: ${code}\n`);
 	}
+	startReminders();
 };
 
 const SECURITY_HEADERS: Record<string, string> = {

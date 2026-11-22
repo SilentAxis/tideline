@@ -12,10 +12,13 @@ import {
 	passwordMaterial,
 	recoveryMaterial,
 	unwrapJournalKey,
+	wrapJournalKey,
+	derivePasskeyWrapKey,
 	type KdfParams
 } from '$lib/crypto/keys';
 import type { UserSettings } from '$lib/day';
 import { api, ApiError } from './api';
+import { createPasskey, usePasskey } from './webauthn';
 import type { ClientUser } from './vault.svelte';
 
 export const MIN_PASSWORD = 10;
@@ -37,6 +40,10 @@ export interface Me {
 	settings: UserSettings;
 	kdfSalt: string;
 	kdfParams: KdfParams;
+	keyGen: number;
+	totpEnabled: boolean;
+	passkeys: number;
+	lockedGens: number[];
 }
 
 export async function me(): Promise<Me | null> {
@@ -48,12 +55,102 @@ export async function me(): Promise<Me | null> {
 	}
 }
 
-/** Full sign-in: returns the unlocked journal key. */
-export async function signIn(username: string, password: string): Promise<CryptoKey> {
+/** Keys derived from a password, kept for a moment so an authenticator code can follow without re-deriving. */
+export interface PendingSignIn {
+	username: string;
+	authKey: string;
+	wrapKey: CryptoKey;
+}
+
+/** Password sign-in, step 1. Derives keys on the device; the server may then ask for a code. */
+export async function preparePassword(username: string, password: string): Promise<PendingSignIn> {
 	const pre = await api<{ kdfSalt: string; kdfParams: KdfParams }>('/api/prelogin', 'POST', { username });
 	const pk = await derivePasswordKeys(password, fromB64(pre.kdfSalt), pre.kdfParams);
-	const res = await api<{ wrappedKeyPassword: string }>('/api/login', 'POST', { username, authKey: toB64(pk.authKey) });
-	return unwrapJournalKey(fromB64(res.wrappedKeyPassword), pk.wrapKey);
+	return { username, authKey: toB64(pk.authKey), wrapKey: pk.wrapKey };
+}
+
+/** Password sign-in, step 2. Throws ApiError with code "code-needed" when an authenticator code is required. */
+export async function finishPassword(p: PendingSignIn, code?: string): Promise<CryptoKey> {
+	const res = await api<{ wrappedKeyPassword: string }>('/api/login', 'POST', { username: p.username, authKey: p.authKey, code });
+	return unwrapJournalKey(fromB64(res.wrappedKeyPassword), p.wrapKey);
+}
+
+/** Full password sign-in without an authenticator code (tests and accounts without one). */
+export async function signIn(username: string, password: string): Promise<CryptoKey> {
+	return finishPassword(await preparePassword(username, password));
+}
+
+/** The auth key for a password, to confirm sensitive changes. */
+export async function authKeyFor(m: Me, password: string): Promise<string> {
+	const pk = await derivePasswordKeys(password, fromB64(m.kdfSalt), m.kdfParams);
+	return toB64(pk.authKey);
+}
+
+// ---------- Passkeys ----------
+
+/**
+ * Sign in or unlock with a passkey. Returns the journal key when this passkey can unlock it,
+ * or null when it only signed you in (the browser or passkey doesn't support PRF).
+ */
+export async function passkeySignIn(): Promise<CryptoKey | null> {
+	const { challengeId, options } = await api<{ challengeId: string; options: Record<string, unknown> }>('/api/passkeys/login/options', 'POST', {});
+	const r = await usePasskey(options);
+	const res = await api<{ wrappedKey: string | null }>('/api/passkeys/login/verify', 'POST', { challengeId, response: r.response });
+	if (!res.wrappedKey || !r.prf) return null;
+	return unwrapJournalKey(fromB64(res.wrappedKey), await derivePasskeyWrapKey(r.prf));
+}
+
+/** Add a passkey. Returns whether it can unlock the journal (not just sign in). */
+export async function addPasskey(m: Me, password: string, name: string, journalKey: CryptoKey): Promise<boolean> {
+	const authKey = await authKeyFor(m, password);
+	const { challengeId, options } = await api<{ challengeId: string; options: Record<string, unknown> }>('/api/passkeys/register/options', 'POST', { authKey });
+	const created = await createPasskey(options);
+	let prf = created.prf;
+	if (!prf) {
+		// Many authenticators only give the PRF output when the passkey is used, so use it once right away.
+		// The challenge here is only for the PRF; nothing is sent to the server from this step.
+		try {
+			const local = { challenge: toB64(crypto.getRandomValues(new Uint8Array(32))), rpId: (options.rp as { id?: string })?.id };
+			prf = (await usePasskey(local, [created.response.id as string])).prf;
+		} catch {
+			prf = null;
+		}
+	}
+	const wrappedKey = prf ? toB64(await wrapJournalKey(journalKey, await derivePasskeyWrapKey(prf))) : null;
+	await api('/api/passkeys/register/verify', 'POST', { challengeId, response: created.response, name, wrappedKey });
+	return !!wrappedKey;
+}
+
+// ---------- Authenticator app ----------
+
+export async function totpStart(m: Me, password: string): Promise<{ secret: string; uri: string }> {
+	return api('/api/totp/setup', 'POST', { authKey: await authKeyFor(m, password) });
+}
+
+export async function totpEnable(code: string): Promise<void> {
+	await api('/api/totp/enable', 'POST', { code });
+}
+
+export async function totpDisable(m: Me, password: string): Promise<void> {
+	await api('/api/totp/disable', 'POST', { authKey: await authKeyFor(m, password) });
+}
+
+// ---------- Admin reset and older pages ----------
+
+/** Finish an admin reset: a brand-new journal key, password and recovery code. Returns the key and code. */
+export async function finishReset(token: string, password: string): Promise<{ journalKey: CryptoKey; code: string }> {
+	const acct = await newAccount(password);
+	await api('/api/reset/finish', 'POST', { token, ...acct.material });
+	return { journalKey: acct.journalKey, code: acct.recoveryCode };
+}
+
+/** Unlock pages from before a reset with the recovery code from that time. */
+export async function unlockOlderPages(gen: number, code: string, currentKey: CryptoKey): Promise<CryptoKey> {
+	const rk = await deriveRecoveryKeys(parseRecoveryCode(code));
+	const res = await api<{ wrappedKeyRecovery: string }>(`/api/old-keys/${gen}/start`, 'POST', { recoveryAuth: toB64(rk.authKey) });
+	const oldKey = await unwrapJournalKey(fromB64(res.wrappedKeyRecovery), rk.wrapKey);
+	await api(`/api/old-keys/${gen}/link`, 'POST', { wrappedKey: toB64(await wrapJournalKey(oldKey, currentKey)) });
+	return oldKey;
 }
 
 /** Unlock with a session already in place (after auto-lock or a reload). */

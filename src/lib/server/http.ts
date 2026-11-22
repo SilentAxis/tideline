@@ -11,8 +11,8 @@ import type { SessionUser } from './sessions';
 
 export { json };
 
-export function fail(status: number, message: string): never {
-	error(status, { message });
+export function fail(status: number, message: string, code?: string): never {
+	error(status, code ? { message, code } : { message });
 }
 
 export async function body(request: Request): Promise<Record<string, unknown>> {
@@ -89,8 +89,11 @@ export function requireAdmin(event: RequestEvent): SessionUser {
 
 export function clientIp(event: RequestEvent): string {
 	if (config.trustProxy) {
+		// The proxy appends the address it saw. Earlier entries come from the client and can be made up,
+		// so only the last one is trustworthy for rate limiting.
 		const fwd = event.request.headers.get('x-forwarded-for');
-		if (fwd) return fwd.split(',')[0].trim();
+		const last = fwd?.split(',').pop()?.trim();
+		if (last) return last;
 	}
 	try {
 		return event.getClientAddress();
