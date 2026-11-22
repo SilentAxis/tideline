@@ -102,6 +102,24 @@ const MIGRATIONS: string[] = [
 		expires_at TEXT NOT NULL,
 		used_at TEXT
 	);
+	`,
+	// 3: reminders. Only times, a label and where to send: never anything from a journal.
+	`
+	ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN remind_via TEXT NOT NULL DEFAULT '' CHECK (remind_via IN ('', 'email', 'imessage', 'both'));
+	ALTER TABLE users ADD COLUMN remind_email TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN remind_imessage TEXT NOT NULL DEFAULT '';
+	ALTER TABLE users ADD COLUMN remind_skip_recent INTEGER NOT NULL DEFAULT 1;
+	CREATE TABLE reminders (
+		id INTEGER PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		label TEXT NOT NULL,
+		minute INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 1439),
+		days INTEGER NOT NULL CHECK (days BETWEEN 1 AND 127),
+		enabled INTEGER NOT NULL DEFAULT 1,
+		last_sent TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX reminders_user ON reminders(user_id);
 	`
 ];
 

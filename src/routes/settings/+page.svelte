@@ -8,6 +8,7 @@
 	import { vault } from '$lib/client/vault.svelte';
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import RecoveryCodeStep from '$lib/components/RecoveryCodeStep.svelte';
+	import ReminderSettings from '$lib/components/ReminderSettings.svelte';
 	import SecuritySettings from '$lib/components/SecuritySettings.svelte';
 	import { formatHour, type Clock, type UserSettings } from '$lib/day';
 
@@ -139,6 +140,8 @@
 		</div>
 	</form>
 
+	<ReminderSettings />
+
 	<SecuritySettings />
 
 	<form class="card" onsubmit={savePassword}>
@@ -165,7 +168,7 @@
 
 	<div class="card">
 		<h2>Coming next</h2>
-		<p class="muted small">Reminders by email and iMessage, opt-in sharing of your weekly stats, and encrypted backups arrive in the next release.</p>
+		<p class="muted small">Opt-in sharing of your weekly stats and encrypted backups arrive in a later release.</p>
 	</div>
 
 	<div class="row spread">

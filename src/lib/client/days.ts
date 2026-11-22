@@ -2,7 +2,7 @@
 // Loading and saving day pages. Pages are encrypted here, before anything is sent.
 
 import { dayAad, decryptJson, encryptJson } from '$lib/crypto/keys';
-import { emptyDay, type DayDoc } from '$lib/day';
+import { emptyDay, normalizeDay, type DayDoc, type DayDocV1 } from '$lib/day';
 import { api } from './api';
 
 export interface LoadedDay {
@@ -24,7 +24,7 @@ export async function loadDay(keyFor: KeyFor, userId: number, day: string): Prom
 	if (!res.blob) return { doc: emptyDay(), version: 0 };
 	const key = keyFor(res.keyGen ?? 1);
 	if (!key) throw new LockedPage(res.keyGen ?? 1);
-	const doc = await decryptJson<DayDoc>(key, res.blob, dayAad(userId, day));
+	const doc = normalizeDay(await decryptJson<DayDoc | DayDocV1>(key, res.blob, dayAad(userId, day)));
 	return { doc, version: res.version };
 }
 
@@ -39,7 +39,7 @@ export async function loadRange(keyFor: KeyFor, userId: number, from: string, to
 	const res = await api<{ days: { day: string; blob: string; keyGen?: number }[] }>(`/api/days?from=${from}&to=${to}`);
 	const open = res.days.filter((d) => keyFor(d.keyGen ?? 1));
 	const days = await Promise.all(
-		open.map(async (d) => ({ day: d.day, doc: await decryptJson<DayDoc>(keyFor(d.keyGen ?? 1)!, d.blob, dayAad(userId, d.day)) }))
+		open.map(async (d) => ({ day: d.day, doc: normalizeDay(await decryptJson<DayDoc | DayDocV1>(keyFor(d.keyGen ?? 1)!, d.blob, dayAad(userId, d.day))) }))
 	);
 	return { days, locked: res.days.length - open.length };
 }

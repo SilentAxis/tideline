@@ -64,9 +64,10 @@ passkey (WebAuthn, user verification required)
 - Usernames, display names, roles, when accounts were created.
 - Which **dates** have a page, when each was last saved, and roughly how large it is.
 - Per-person settings: hour range, clock format, lock time.
+- If someone turns on reminders: their reminder names and times, days, time zone, and the email address or phone number they go to.
 - Sign-in sessions: times and browser user-agent.
 
-It never knows which **hours** have entries, what was written, which feelings were chosen, or any password, recovery code or key.
+It never knows which **hours** or minutes have entries, how many there are, what was written, which feelings were chosen, or any password, recovery code or key.
 
 ## Threats and how they're handled
 
@@ -87,6 +88,7 @@ It never knows which **hours** have entries, what was written, which feelings we
 - **An unlocked device is open.** Anyone using your unlocked tab can read your journal. Auto-lock limits the window.
 - **Dates are visible.** The server can see that someone wrote on a given day.
 - **Browser extensions** with access to the page can read what's on screen.
+- **Reminders leave the house.** A reminder goes through your email provider, or Apple through BlueBubbles. They see that a message titled with your reminder's name was sent at that time. Reminder messages never include anything from the journal. Name reminders with that in mind.
 - **No forward secrecy for stored pages.** If a journal key and the database both leak, all pages can be read. Changing your password re-wraps the same journal key; it doesn't re-encrypt old pages.
 
 ## Checks in the test suite
@@ -96,3 +98,4 @@ It never knows which **hours** have entries, what was written, which feelings we
 - `tests/server.test.ts` checks setup, sign-in, invites, version conflicts, recovery, account disabling, authenticator codes, and admin resets with locked and later unlocked older pages.
 - `tests/totp.test.ts` checks codes against the RFC 6238 test vectors and refuses reused codes.
 - `tests/webauthn-client.test.ts` checks the passkey PRF output never goes into a request.
+- `tests/reminders.test.ts` checks reminders go out once, at the right local time and days, and are skipped after a recent save.

@@ -7,13 +7,17 @@
 	import { requireUnlocked } from '$lib/client/session';
 	import { vault } from '$lib/client/vault.svelte';
 	import AppHeader from '$lib/components/AppHeader.svelte';
-	import SlotEditor from '$lib/components/SlotEditor.svelte';
+	import HourRow from '$lib/components/HourRow.svelte';
 	import { CORE_IDS, coreName, coreOf } from '$lib/wheel';
-	import { addDays, bandsFor, countEntries, emptyDay, formatHour, hasContent, isValidDay, localDay, longDate, weekStart, type DayDoc, type SlotEntry } from '$lib/day';
+	import { addDays, bandsFor, countEntries, emptyDay, entriesIn, formatHour, hasContent, hourOf, isValidDay, localDay, longDate, newEntryId, weekStart, type DayDoc, type Entry } from '$lib/day';
 
 	const date = $derived(page.params.date ?? '');
 	const today = localDay();
 	const nowHour = new Date().getHours();
+	const nowMinutes = () => {
+		const d = new Date();
+		return d.getHours() * 60 + d.getMinutes();
+	};
 	const isToday = $derived(date === today);
 	const isFuture = $derived(date > today);
 
@@ -26,17 +30,18 @@
 	let status = $state<'' | 'pending' | 'saving' | 'saved' | 'error'>('');
 	let saveError = $state('');
 	let savedAt = $state('');
-	let expanded = $state<Record<number, boolean>>({});
-	/** The hour being worked on. Until one is picked, it's the current hour (today only). */
-	let activeHour = $state<number | null>(null);
-	const focusHour = $derived(activeHour ?? (isToday ? nowHour : null));
+	/** The entry being worked on: its hour gets the box and its fields all show. */
+	let activeId = $state<string | null>(null);
+	/** Entries made with "+ Write" in the current hour, whose time follows the clock until something is written. */
+	const floating = new Set<string>();
+	/** Ids of entries changed or removed since the last save. */
 	const dirty = new Set<string>();
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let saving: Promise<void> | null = null;
 
 	// Show the person's hour range, widened to include any hour that already has writing.
 	const bands = $derived.by(() => {
-		const hours = Object.keys(doc.slots).map(Number);
+		const hours = doc.entries.map(hourOf);
 		const start = Math.min(vault.settings.hourStart, ...hours);
 		const end = Math.max(vault.settings.hourEnd, ...hours);
 		return bandsFor(start, end);
@@ -44,7 +49,7 @@
 	const entries = $derived(countEntries(doc));
 	const mood = $derived.by(() => {
 		const counts = Object.fromEntries(CORE_IDS.map((c) => [c, 0])) as Record<string, number>;
-		for (const s of Object.values(doc.slots)) for (const f of s.feelings ?? []) {
+		for (const s of doc.entries) for (const f of s.feelings ?? []) {
 			const c = coreOf(f);
 			if (c) counts[c]++;
 		}
@@ -66,8 +71,8 @@
 		locked = false;
 		status = '';
 		dirty.clear();
-		expanded = {};
-		activeHour = null;
+		activeId = null;
+		floating.clear();
 		if (!isValidDay(d)) {
 			loadError = 'That isn’t a real date.';
 			loading = false;
@@ -79,16 +84,19 @@
 			doc = r.doc;
 			version = r.version;
 			loadedFor = d;
-			const anchor = /^#h(\d{1,2})$/.exec(location.hash);
+			const anchor = /^#(?:h(\d{1,2})|e([\w-]+))$/.exec(location.hash);
 			if (anchor) {
-				const h = Number(anchor[1]);
-				expanded = { [h]: true };
-				activeHour = h;
+				const target = anchor[2] ? doc.entries.find((e) => e.id === anchor[2]) : entriesIn(doc, Number(anchor[1]))[0];
+				activeId = target?.id ?? null;
 				await tick();
-				document.getElementById(`slot-${h}`)?.scrollIntoView({ block: 'center' });
+				document.getElementById(target ? `entry-${target.id}` : `hour-${anchor[1]}`)?.scrollIntoView({ block: 'center' });
 			} else if (d === today) {
+				// Open today on the current hour, ready to write.
+				const here = entriesIn(doc, nowHour);
+				const id = here.length ? here[here.length - 1].id : add(nowHour);
+				activeId = id;
 				await tick();
-				document.getElementById(`slot-${nowHour}`)?.focus({ preventScroll: false });
+				document.getElementById(`entry-${id}`)?.focus({ preventScroll: false });
 			}
 		} catch (e) {
 			locked = e instanceof LockedPage;
@@ -101,12 +109,58 @@
 		}
 	}
 
-	function edit(h: number, patch: Partial<SlotEntry>) {
-		const k = String(h);
-		const next: SlotEntry = { ...(doc.slots[k] ?? { text: '' }), ...patch, updatedAt: new Date().toISOString() };
+	/** Add an empty entry to an hour and return its id. Empty entries aren't saved. */
+	function add(h: number): string {
+		const here = entriesIn(doc, h);
+		let time: number;
+		if (isToday && h === nowHour) {
+			time = nowMinutes();
+		} else if (here.length) {
+			// Just after the last one, on the next five minutes, staying in this hour.
+			time = Math.min(h * 60 + 59, Math.floor(here[here.length - 1].time / 5) * 5 + 5);
+		} else {
+			time = h * 60;
+		}
+		const id = newEntryId();
+		doc.entries.push({ id, time, text: '' });
+		if (isToday && h === nowHour) floating.add(id);
+		return id;
+	}
+
+	async function addAndFocus(h: number) {
+		const id = add(h);
+		activeId = id;
+		await tick();
+		document.getElementById(`entry-${id}`)?.focus();
+	}
+
+	function edit(id: string, patch: Partial<Entry>) {
+		const i = doc.entries.findIndex((e) => e.id === id);
+		if (i < 0) return;
+		const prev = doc.entries[i];
+		if ('time' in patch) floating.delete(id);
+		const next: Entry = { ...prev, ...patch, updatedAt: new Date().toISOString() };
+		// The first words written into a fresh "now" entry stamp it with the time they were written.
+		if (floating.has(id) && !hasContent(prev) && hasContent(next)) {
+			const t = nowMinutes();
+			if (isToday && localDay() === date && Math.floor(t / 60) === hourOf(prev)) next.time = t;
+			floating.delete(id);
+		}
 		for (const f of ['tone', 'intensity', 'feelings', 'body'] as const) if (next[f] === undefined) delete next[f];
-		doc.slots[k] = next;
-		dirty.add(k);
+		doc.entries[i] = next;
+		markDirty(id);
+	}
+
+	function remove(id: string) {
+		doc.entries = doc.entries.filter((e) => e.id !== id);
+		floating.delete(id);
+		if (activeId === id) activeId = null;
+		markDirty(id);
+		void flush();
+	}
+
+	function markDirty(id: string) {
+		dirty.add(id);
 		status = 'pending';
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => void flush(), 800);
@@ -126,9 +180,7 @@
 	}
 
 	function cleaned(d: DayDoc): DayDoc {
-		const out: DayDoc = { v: 1, slots: {} };
-		for (const [k, s] of Object.entries(d.slots)) if (hasContent(s)) out.slots[k] = s;
-		return out;
+		return { v: 2, entries: d.entries.filter(hasContent) };
 	}
 
 	async function doSave(retry: boolean): Promise<void> {
@@ -148,13 +200,17 @@
 		} catch (e) {
 			sent.forEach((k) => dirty.add(k));
 			if (e instanceof ApiError && e.status === 409 && retry) {
-				// Saved on another device meanwhile: keep their hours, put ours on top, save again.
+				// Saved on another device meanwhile: keep their entries, put ours on top, save again.
 				const latest = await loadDay((g) => vault.keyFor(g), user.id, day);
-				for (const k of dirty) {
-					if (snapshot.slots[k]) latest.doc.slots[k] = snapshot.slots[k];
-					else delete latest.doc.slots[k];
+				const mine = new Map(snapshot.entries.map((e) => [e.id, e]));
+				const merged = latest.doc.entries.filter((e) => !dirty.has(e.id));
+				for (const id of dirty) {
+					const e = mine.get(id);
+					if (e) merged.push(e);
 				}
-				doc = latest.doc;
+				// Keep this device's empty, not-yet-written entries on screen.
+				const blanks = ($state.snapshot(doc) as DayDoc).entries.filter((e) => !hasContent(e) && !merged.some((m) => m.id === e.id));
+				doc = { v: 2, entries: [...merged, ...blanks] };
 				version = latest.version;
 				return doSave(false);
 			}
@@ -239,16 +295,18 @@
 					<span>{formatHour(band.hours[0], vault.settings.clock)} – {formatHour(band.hours[band.hours.length - 1], vault.settings.clock)}</span>
 				</div>
 				{#each band.hours as h (h)}
-					<SlotEditor
+					<HourRow
 						hour={h}
 						label={formatHour(h, vault.settings.clock)}
-						entry={doc.slots[String(h)]}
+						clock={vault.settings.clock}
+						entries={entriesIn(doc, h)}
 						current={isToday && h === nowHour}
-						highlighted={!isFuture && h === focusHour}
+						{activeId}
 						future={isFuture}
-						onactivate={() => (activeHour = h)}
-						forceOpen={!!expanded[h]}
-						onchange={(patch) => edit(h, patch)}
+						onactivate={(id) => (activeId = id)}
+						onadd={() => void addAndFocus(h)}
+						onchange={edit}
+						onremove={remove}
 						onflush={() => void flush()}
 					/>
 				{/each}

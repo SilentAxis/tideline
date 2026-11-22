@@ -12,7 +12,9 @@
 		addDays,
 		bandsFor,
 		emptyDay,
-		formatHour,
+		formatTime,
+		hourOf,
+		sortEntries,
 		hasContent,
 		isValidDay,
 		localDay,
@@ -20,7 +22,7 @@
 		weekday,
 		weekStart,
 		type DayDoc,
-		type SlotEntry,
+		type Entry,
 		type Tone
 	} from '$lib/day';
 	import { CORE_IDS, coreName, coreOf, feelingKey } from '$lib/wheel';
@@ -80,14 +82,12 @@
 		const cores = new Set<string>();
 		let best: { word: string; score: number } | null = null;
 		let first: number | null = null;
-		for (const h of hours) {
-			const s = doc.slots[String(h)];
-			if (!hasContent(s)) continue;
-			first ??= h;
-			for (const f of s!.feelings ?? []) {
+		for (const s of sortEntries(doc.entries.filter((e) => hours.includes(hourOf(e)) && hasContent(e)))) {
+			first ??= hourOf(s);
+			for (const f of s.feelings ?? []) {
 				const c = coreOf(f);
 				if (c) cores.add(c);
-				const score = (s!.intensity ?? 0) + f.path.length;
+				const score = (s.intensity ?? 0) + f.path.length;
 				if (!best || score > best.score) best = { word: f.word, score };
 			}
 		}
@@ -96,10 +96,7 @@
 
 	const rows = $derived(
 		days.flatMap((d) =>
-			Object.entries(docs[d]?.slots ?? {})
-				.filter(([, s]) => hasContent(s))
-				.map(([h, s]) => ({ day: d, hour: Number(h), s: s as SlotEntry }))
-				.sort((a, b) => a.hour - b.hour)
+			sortEntries((docs[d]?.entries ?? []).filter(hasContent)).map((s) => ({ day: d, s: s as Entry }))
 		)
 	);
 	const shown = $derived(filter === 'all' ? rows : rows.filter((r) => r.s.tone === filter));
@@ -167,10 +164,10 @@
 				<button aria-pressed={filter === t} onclick={() => (filter = t)}>{TONE_LABEL[t]}</button>
 			{/each}
 		</div>
-		{#each shown as r (`${r.day}-${r.hour}`)}
+		{#each shown as r (`${r.day}-${r.s.id}`)}
 			<article class="jrow">
 				<div class="row spread">
-					<a href="/day/{r.day}#h{r.hour}"><b>{weekday(r.day)} {shortDate(r.day)} · {formatHour(r.hour, vault.settings.clock)}</b></a>
+					<a href="/day/{r.day}#e{r.s.id}"><b>{weekday(r.day)} {shortDate(r.day)} · {formatTime(r.s.time, vault.settings.clock)}</b></a>
 					{#if r.s.tone}<span class="pill">{TONE_LABEL[r.s.tone]}</span>{/if}
 				</div>
 				<dl>
